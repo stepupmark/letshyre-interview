@@ -299,6 +299,7 @@
         "mirroredDisplay": "Désactivez la recopie d'écran et débranchez l'écran supplémentaire.",
         "screenSharing": "Arrêtez le partage d'écran et fermez l'application de partage.",
         "blockedApp": "Fermez l'application et laissez-la fermée jusqu'à la fin de l'entretien.",
+        "appClosed": "Nous l'avons fermée pour vous. Ne la rouvrez pas pendant l'entretien.",
         "aiTool": "Quittez l'assistant IA et laissez-le fermé.",
         "overlay": "Fermez l'application qui s'affiche par-dessus l'entretien.",
         "renamedApp": "Quittez l'application et ne la rouvrez pas pendant l'entretien.",

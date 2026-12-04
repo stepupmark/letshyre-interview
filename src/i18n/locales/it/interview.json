@@ -299,6 +299,7 @@
         "mirroredDisplay": "Disattiva la duplicazione dello schermo e scollega lo schermo aggiuntivo.",
         "screenSharing": "Interrompi la condivisione dello schermo e chiudi l'app di condivisione.",
         "blockedApp": "Chiudi l'app e tienila chiusa fino alla fine del colloquio.",
+        "appClosed": "L'abbiamo chiusa noi. Non riaprirla durante il colloquio.",
         "aiTool": "Chiudi l'assistente IA e tienilo chiuso.",
         "overlay": "Chiudi l'app che compare sopra il colloquio.",
         "renamedApp": "Chiudi l'app e non riaprirla durante il colloquio.",

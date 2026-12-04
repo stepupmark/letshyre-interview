@@ -1930,3 +1930,162 @@ describe("useViolationMonitor desktop focus reports", () => {
     );
   });
 });
+
+describe("useViolationMonitor apps found by the desktop app", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const zoom = { code: "blocked_app", category: "meeting", apps: ["Zoom"], autoClose: true };
+  const chrome = {
+    code: "blocked_app",
+    category: "browser",
+    apps: ["Google Chrome"],
+    autoClose: true,
+  };
+  const wait = (ms) => act(() => vi.advanceTimersByTime(ms));
+
+  it("is one strike, never the end of the interview, with 'we closed it' copy", () => {
+    const onHardBlock = vi.fn();
+    const { result, incrementViolation } = setup({ onHardBlock });
+
+    act(() => result.current.handleElectronViolation(zoom));
+
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+    expect(onHardBlock).not.toHaveBeenCalled();
+    expect(result.current.securityBlock).toBeNull();
+    expect(result.current.violationInfo).toMatchObject({
+      titleKey: "violations.electron.blockedApp.title",
+      fixKey: "inInterview.fix.electron.appClosed",
+    });
+  });
+
+  it("re-sends while it stays are one incident; it strikes again only after the held time", () => {
+    const { result, incrementViolation } = setup({ startCount: -10 });
+
+    act(() => result.current.handleElectronViolation(zoom));
+    act(() => result.current.dismissWarning());
+    wait(15_000);
+    act(() => result.current.handleElectronViolation(zoom));
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+    expect(result.current.heldViolations).toEqual([
+      expect.objectContaining({ key: "ELECTRON_BLOCKEDAPP:meeting" }),
+    ]);
+
+    wait(15_000);
+    act(() => result.current.handleElectronViolation(zoom));
+    expect(incrementViolation).toHaveBeenCalledTimes(2);
+  });
+
+  it("an app opened again after it was gone is a new incident", () => {
+    const { result, incrementViolation } = setup({ startCount: -10 });
+
+    act(() => result.current.handleElectronViolation(zoom));
+    act(() => result.current.dismissWarning());
+    wait(26_000);
+    act(() => result.current.handleElectronViolation(zoom));
+
+    wait(10_000);
+    expect(incrementViolation).toHaveBeenCalledTimes(2);
+  });
+
+  it("each blocklist category is its own incident", () => {
+    const { result, incrementViolation } = setup({ startCount: -10 });
+
+    act(() => result.current.handleElectronViolation(zoom));
+    act(() => result.current.dismissWarning());
+    act(() => result.current.handleElectronViolation(chrome));
+    wait(10_000);
+
+    expect(incrementViolation).toHaveBeenCalledTimes(2);
+  });
+
+  it("AI tools, remote sessions and virtual machines are strikes too", () => {
+    const onHardBlock = vi.fn();
+    const { result, incrementViolation } = setup({ startCount: -10, onHardBlock });
+
+    for (const code of ["ai_tool", "renamed_app", "remote_session", "virtual_machine"]) {
+      act(() => result.current.handleElectronViolation({ code, category: "agent" }));
+      act(() => result.current.dismissWarning());
+      wait(10_000);
+    }
+
+    expect(incrementViolation).toHaveBeenCalledTimes(4);
+    expect(onHardBlock).not.toHaveBeenCalled();
+  });
+
+  it("a browser with no window is only logged", () => {
+    const events = [];
+    const unsubscribe = subscribeToViolationLog((event) => events.push(event));
+    const { result, incrementViolation } = setup();
+
+    let outcome;
+    act(() => {
+      outcome = result.current.handleElectronViolation({ ...chrome, background: true });
+    });
+    unsubscribe();
+
+    expect(outcome).toBe("logged");
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(result.current.showTabWarning).toBe(false);
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "ELECTRON_BLOCKEDAPP", outcome: "logged", background: true }),
+    );
+  });
+
+  it("before the interview starts it only warns; if it stays, the next report strikes", () => {
+    const onHardBlock = vi.fn();
+    const { result, rerender, incrementViolation } = setup({ isActive: false, onHardBlock });
+
+    act(() => result.current.handleElectronViolation(zoom));
+    rerender({ isActive: true, incrementViolation, sessionViolations: 0, onHardBlock });
+
+    expect(onHardBlock).not.toHaveBeenCalled();
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(result.current.showTabWarning).toBe(true);
+    expect(result.current.violationInfo).toMatchObject({
+      titleKey: "violations.electron.blockedApp.title",
+      counts: false,
+    });
+
+    act(() => result.current.dismissWarning());
+    wait(15_000);
+    act(() => result.current.handleElectronViolation(zoom));
+    wait(10_000);
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+  });
+
+  it("an older desktop build's hard block for a blocked app is a strike, not the end", () => {
+    const onHardBlock = vi.fn();
+    const { result, incrementViolation } = setup({ onHardBlock });
+
+    act(() =>
+      result.current.handleElectronViolation({
+        code: "blocked_app",
+        category: "browser",
+        isHardBlock: true,
+      }),
+    );
+
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+    expect(result.current.violationInfo.fixKey).toBe("inInterview.fix.electron.blockedApp");
+    expect(onHardBlock).not.toHaveBeenCalled();
+  });
+
+  it("ends the interview only through the strike limit", () => {
+    const { result, incrementViolation } = setup({ startCount: MAX_VIOLATIONS - 1 });
+
+    let outcome;
+    act(() => {
+      outcome = result.current.handleElectronViolation(zoom);
+    });
+
+    expect(outcome).toBe("at_limit");
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+    expect(result.current.securityBlock).toBeNull();
+  });
+});

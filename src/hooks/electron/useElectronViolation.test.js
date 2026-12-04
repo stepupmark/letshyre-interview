@@ -62,7 +62,7 @@ describe("with ids and codes", () => {
     expect(onHardBlock).not.toHaveBeenCalled();
   });
 
-  it("treats an extra display as a strike even when marked a hard block", () => {
+  it("treats a strike code as a strike even when marked a hard block", () => {
     const bridge = installBridge();
     const onHardBlock = vi.fn();
     const onSoftBlock = vi.fn();
@@ -71,8 +71,9 @@ describe("with ids and codes", () => {
     bridge.push({ id: "d1", code: "external_display", isHardBlock: true });
     bridge.push({ event: "External display detected", isHardBlock: true });
     bridge.push({ id: "b1", code: "blocked_app", isHardBlock: true });
+    bridge.push({ id: "c1", code: "close_attempt", isHardBlock: true });
 
-    expect(onSoftBlock).toHaveBeenCalledTimes(2);
+    expect(onSoftBlock).toHaveBeenCalledTimes(3);
     expect(onHardBlock).toHaveBeenCalledTimes(1);
   });
 });

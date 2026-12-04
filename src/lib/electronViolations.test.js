@@ -47,9 +47,17 @@ describe("resolveElectronViolation", () => {
     expect(resolved.key).toBe("blockedApp");
   });
 
-  it("only extra displays are strikes, both with the HDMI art", () => {
+  it("extra displays and found apps are strikes, the displays with the HDMI art", () => {
     const strikes = CODES.filter(([code]) => resolveElectronViolation({ code }).strike);
-    expect(strikes.map(([code]) => code)).toEqual(["external_display", "mirrored_display"]);
+    expect(strikes.map(([code]) => code)).toEqual([
+      "blocked_app",
+      "ai_tool",
+      "renamed_app",
+      "external_display",
+      "mirrored_display",
+      "remote_session",
+      "virtual_machine",
+    ]);
     expect(resolveElectronViolation({ code: "external_display" }).imagePath).toBe(DISPLAY_IMAGE);
     expect(resolveElectronViolation({ code: "mirrored_display" }).imagePath).toBe(DISPLAY_IMAGE);
     expect(ELECTRON_IMAGES).toContain(DISPLAY_IMAGE);
@@ -127,13 +135,73 @@ describe("leaving the window", () => {
 });
 
 describe("isElectronHardBlock", () => {
-  it("follows the desktop app, except for an extra display", () => {
-    expect(isElectronHardBlock({ code: "blocked_app", isHardBlock: true })).toBe(true);
+  it("follows the desktop app, except for strike codes", () => {
+    expect(isElectronHardBlock({ code: "close_attempt", isHardBlock: true })).toBe(true);
+    expect(isElectronHardBlock({ code: "agent_unreachable", isHardBlock: true })).toBe(true);
+    for (const code of [
+      "blocked_app",
+      "ai_tool",
+      "renamed_app",
+      "remote_session",
+      "virtual_machine",
+    ])
+      expect(isElectronHardBlock({ code, isHardBlock: true })).toBe(false);
     expect(isElectronHardBlock({ code: "overlay", isHardBlock: false })).toBe(false);
     expect(isElectronHardBlock({ code: "external_display", isHardBlock: true })).toBe(false);
     expect(isElectronHardBlock({ event: "External display detected", isHardBlock: true })).toBe(
       false,
     );
+  });
+});
+
+describe("apps found during the interview", () => {
+  it("keeps one incident per blocklist category, and one for both displays", () => {
+    const key = (p) => resolveElectronViolation(p).strikeKey;
+    expect(key({ code: "blocked_app", category: "meeting" })).toBe("ELECTRON_BLOCKEDAPP:meeting");
+    expect(key({ code: "blocked_app", category: "browser" })).toBe("ELECTRON_BLOCKEDAPP:browser");
+    expect(key({ code: "ai_tool", category: "ai" })).toBe(
+      key({ code: "ai_tool", category: "agent" }),
+    );
+    expect(key({ code: "external_display" })).toBe(key({ code: "mirrored_display" }));
+  });
+
+  it("says the app was closed when the desktop app closed it", () => {
+    const closed = resolveElectronViolation({ code: "blocked_app", autoClose: true });
+    expect(closed.fixKey).toBe("inInterview.fix.electron.appClosed");
+    expect(typeof valueAt(closed.fixKey)).toBe("string");
+    expect(closed.detail.auto_closed).toBe(true);
+    expect(resolveElectronViolation({ code: "blocked_app" }).fixKey).toBe(
+      "inInterview.fix.electron.blockedApp",
+    );
+    // Only for a strike code: a hard block never says "we closed it".
+    expect(resolveElectronViolation({ code: "close_attempt", autoClose: true }).fixKey).not.toBe(
+      "inInterview.fix.electron.appClosed",
+    );
+  });
+
+  it("only logs a browser with no window, which Windows started on its own", () => {
+    const bg = resolveElectronViolation({
+      code: "blocked_app",
+      category: "browser",
+      background: true,
+    });
+    expect(bg.logOnly).toBe(true);
+    expect(bg.detail.background).toBe(true);
+    expect(isElectronHardBlock({ code: "blocked_app", background: true, isHardBlock: true })).toBe(
+      false,
+    );
+    expect(resolveElectronViolation({ code: "ai_tool", background: true }).logOnly).toBe(false);
+  });
+
+  it("only warns, before the interview starts, about apps the desktop app closes", () => {
+    const warns = CODES.filter(([code]) => resolveElectronViolation({ code }).warnBeforeStart);
+    expect(warns.map(([code]) => code)).toEqual([
+      "blocked_app",
+      "ai_tool",
+      "renamed_app",
+      "remote_session",
+      "virtual_machine",
+    ]);
   });
 });
 

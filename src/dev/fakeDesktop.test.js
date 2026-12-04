@@ -45,9 +45,10 @@ describe("fake desktop violations", () => {
   });
 
   it("gives a hard block only where the site would end the interview", () => {
-    expect(isElectronHardBlock(buildViolation("blocked_app", { hard: true }))).toBe(true);
+    expect(isElectronHardBlock(buildViolation("close_attempt", { hard: true }))).toBe(true);
     expect(isElectronHardBlock(buildViolation("external_display", { hard: true }))).toBe(false);
-    expect(isElectronHardBlock(buildViolation("blocked_app"))).toBe(false);
+    expect(isElectronHardBlock(buildViolation("blocked_app", { hard: true }))).toBe(false);
+    expect(isElectronHardBlock(buildViolation("close_attempt"))).toBe(false);
   });
 });
 
@@ -134,7 +135,7 @@ describe("fake desktop with the site's violation hook", () => {
 
     expect(result.current.isElectron).toBe(true);
     controls.fire("external_display");
-    controls.fire("blocked_app", { hard: true });
+    controls.fire("close_attempt", { hard: true });
     controls.redeliverLast();
 
     expect(onSoftBlock).toHaveBeenCalledOnce();

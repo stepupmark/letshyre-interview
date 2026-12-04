@@ -299,6 +299,7 @@
         "mirroredDisplay": "Desative o espelhamento de tela e desconecte a tela extra.",
         "screenSharing": "Pare de compartilhar a tela e feche o aplicativo de compartilhamento.",
         "blockedApp": "Feche o aplicativo e mantenha-o fechado até o fim da entrevista.",
+        "appClosed": "Fechamos o aplicativo para você. Não o abra novamente durante a entrevista.",
         "aiTool": "Feche o assistente de IA e mantenha-o fechado.",
         "overlay": "Feche o aplicativo que aparece sobre a entrevista.",
         "renamedApp": "Feche o aplicativo e não o abra novamente durante a entrevista.",

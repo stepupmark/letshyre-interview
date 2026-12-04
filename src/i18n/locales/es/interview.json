@@ -299,6 +299,7 @@
         "mirroredDisplay": "Desactiva la duplicación de pantalla y desconecta la pantalla adicional.",
         "screenSharing": "Deja de compartir la pantalla y cierra la aplicación para compartir.",
         "blockedApp": "Cierra la aplicación y mantenla cerrada hasta que termine la entrevista.",
+        "appClosed": "La hemos cerrado por ti. No la vuelvas a abrir durante la entrevista.",
         "aiTool": "Cierra el asistente de IA y mantenlo cerrado.",
         "overlay": "Cierra la aplicación que se muestra encima de la entrevista.",
         "renamedApp": "Cierra la aplicación y no la vuelvas a abrir durante la entrevista.",

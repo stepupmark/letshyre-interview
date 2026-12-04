@@ -5,13 +5,20 @@ const SAMPLES = {
     category: "communication",
     apps: ["Discord"],
     event: "Blocked application running during interview: Discord",
+    autoClose: true,
   },
-  ai_tool: { category: "ai_tools", apps: ["ChatGPT"], event: "AI assistant detected: ChatGPT" },
+  ai_tool: {
+    category: "ai_tools",
+    apps: ["ChatGPT"],
+    event: "AI assistant detected: ChatGPT",
+    autoClose: true,
+  },
   overlay: { category: "agent", apps: ["Cluely"], event: "Transparent overlay window detected" },
   renamed_app: {
     category: "agent",
     apps: ["notepad.exe"],
     event: "Disguised application detected",
+    autoClose: true,
   },
   external_display: { category: "hdmi", event: "External display detected" },
   mirrored_display: {
@@ -58,6 +65,7 @@ export function buildViolation(code, { hard = false, count = 1, id = newId(), no
     severity: hard ? "high" : "medium",
     count,
     isHardBlock: hard,
+    ...(sample.autoClose ? { autoClose: true } : {}),
     source: "electron",
     timestamp: new Date(now ?? Date.now()).toISOString(),
   };

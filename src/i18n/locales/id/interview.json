@@ -299,6 +299,7 @@
         "mirroredDisplay": "Matikan pencerminan layar dan cabut layar tambahan.",
         "screenSharing": "Hentikan berbagi layar dan tutup aplikasi berbagi.",
         "blockedApp": "Tutup aplikasi dan biarkan tertutup sampai wawancara selesai.",
+        "appClosed": "Kami sudah menutupnya untuk Anda. Jangan membukanya lagi selama wawancara.",
         "aiTool": "Tutup asisten AI dan biarkan tetap tertutup.",
         "overlay": "Tutup aplikasi yang tampil di atas wawancara.",
         "renamedApp": "Tutup aplikasi dan jangan membukanya lagi selama wawancara.",

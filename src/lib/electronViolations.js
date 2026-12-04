@@ -1,6 +1,9 @@
 // How each desktop-app violation is shown and handled, keyed by the `code` the
-// app sends. An extra display is a strike on the normal violation limit;
-// everything else ends the interview when the app marks it a hard block.
+// app sends. Extra displays, blocked apps, AI tools, renamed apps, remote
+// sessions and virtual machines are strikes on the normal violation limit: one
+// per incident, again only while it is held (useViolationMonitor). The app
+// closes the apps it can. Everything else ends the interview when the app
+// marks it a hard block.
 
 export const DISPLAY_IMAGE = "/hdmi-display.svg";
 const WINDOW_IMAGE = "/window-switch.svg";
@@ -12,16 +15,20 @@ const electronCopy = (key) => ({
   fixKey: `inInterview.fix.electron.${key}`,
 });
 
+// Found before the interview started: the app has already closed it, so the
+// first report only warns (useViolationMonitor flushes it that way).
+const appStrike = (key) => ({ ...electronCopy(key), strike: true, warnBeforeStart: true });
+
 const BY_KEY = {
-  blockedApp: electronCopy("blockedApp"),
-  aiTool: electronCopy("aiTool"),
+  blockedApp: appStrike("blockedApp"),
+  aiTool: appStrike("aiTool"),
   overlay: electronCopy("overlay"),
-  renamedApp: electronCopy("renamedApp"),
+  renamedApp: appStrike("renamedApp"),
   externalDisplay: { ...electronCopy("externalDisplay"), strike: true, imagePath: DISPLAY_IMAGE },
   mirroredDisplay: { ...electronCopy("mirroredDisplay"), strike: true, imagePath: DISPLAY_IMAGE },
   screenSharing: { ...electronCopy("screenSharing"), imagePath: "/laptop.svg" },
-  remoteSession: electronCopy("remoteSession"),
-  virtualMachine: electronCopy("virtualMachine"),
+  remoteSession: appStrike("remoteSession"),
+  virtualMachine: appStrike("virtualMachine"),
   virtualCamera: electronCopy("virtualCamera"),
   securityMonitor: electronCopy("securityMonitor"),
   windowAction: electronCopy("windowAction"),
@@ -101,6 +108,19 @@ function appNames(apps) {
   return [...new Set(apps.filter((a) => typeof a === "string" && a.trim()).map((a) => a.trim()))];
 }
 
+// Both display codes are one incident: a mirrored display is still the extra screen.
+const DISPLAY_KEYS = new Set(["externalDisplay", "mirroredDisplay"]);
+
+/**
+ * One incident per held condition: the displays share one, and a blocked app
+ * has one per blocklist category (meeting, browser, ...).
+ */
+function strikeKeyFor(key, type, category) {
+  if (DISPLAY_KEYS.has(key)) return "ELECTRON_DISPLAY";
+  if (key === "blockedApp" && typeof category === "string") return `${type}:${category}`;
+  return type;
+}
+
 /**
  * Everything the interview needs about one desktop-app violation.
  * @param {object} payload - what `window.electronAPI.onViolation` delivered
@@ -108,15 +128,21 @@ function appNames(apps) {
 export function resolveElectronViolation(payload = {}) {
   const key = KEY_BY_CODE[payload.code] ?? getElectronViolationKey(payload.event);
   const copy = BY_KEY[key] ?? BY_KEY.generic;
+  const type = `ELECTRON_${copy.key.toUpperCase()}`;
+  // The app closes what it found; a browser with no window was started by Windows.
+  const autoClose = copy.strike === true && payload.autoClose === true;
+  const background = key === "blockedApp" && payload.background === true;
   return {
     key: copy.key,
-    type: `ELECTRON_${copy.key.toUpperCase()}`,
+    type,
+    strikeKey: strikeKeyFor(copy.key, type, payload.category),
     titleKey: copy.titleKey,
     descriptionKey: copy.descriptionKey,
-    fixKey: copy.fixKey,
+    fixKey: autoClose ? "inInterview.fix.electron.appClosed" : copy.fixKey,
     imagePath: copy.imagePath ?? WINDOW_IMAGE,
     strike: copy.strike === true,
-    logOnly: copy.logOnly === true,
+    logOnly: copy.logOnly === true || background,
+    warnBeforeStart: copy.warnBeforeStart === true,
     apps: appNames(payload.apps),
     detail: {
       ...(typeof payload.code === "string" ? { code: payload.code } : {}),
@@ -124,6 +150,8 @@ export function resolveElectronViolation(payload = {}) {
       ...(appNames(payload.apps).length ? { apps: appNames(payload.apps) } : {}),
       ...(typeof payload.id === "string" ? { electron_id: payload.id } : {}),
       ...(payload.redelivered ? { redelivered: true } : {}),
+      ...(autoClose ? { auto_closed: true } : {}),
+      ...(background ? { background: true } : {}),
       ...(Number.isFinite(payload.recordingOffsetMs)
         ? { electron_recording_offset_ms: payload.recordingOffsetMs }
         : {}),
@@ -134,7 +162,7 @@ export function resolveElectronViolation(payload = {}) {
   };
 }
 
-/** An extra display is a strike even when an older desktop build marks it a hard block. */
+/** A strike code is a strike even when an older desktop build marks it a hard block. */
 export function isElectronHardBlock(payload = {}) {
   const { strike, logOnly } = resolveElectronViolation(payload);
   return payload.isHardBlock === true && !strike && !logOnly;

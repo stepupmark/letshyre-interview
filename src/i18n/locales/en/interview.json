@@ -299,6 +299,7 @@
         "mirroredDisplay": "Turn off screen mirroring and unplug the extra display.",
         "screenSharing": "Stop sharing your screen and close the sharing app.",
         "blockedApp": "Close the app and keep it closed until the interview ends.",
+        "appClosed": "We closed it for you. Don't open it again during the interview.",
         "aiTool": "Quit the AI assistant and keep it closed.",
         "overlay": "Close the app that is drawing over the interview.",
         "renamedApp": "Quit the app and don't open it again during the interview.",

@@ -299,6 +299,7 @@
         "mirroredDisplay": "Zet schermspiegeling uit en koppel het extra scherm los.",
         "screenSharing": "Stop met je scherm delen en sluit de deel-app.",
         "blockedApp": "Sluit de app en houd hem gesloten tot het interview voorbij is.",
+        "appClosed": "We hebben de app voor je gesloten. Open hem niet opnieuw tijdens het interview.",
         "aiTool": "Sluit de AI-assistent af en houd hem gesloten.",
         "overlay": "Sluit de app die over het interview heen wordt getoond.",
         "renamedApp": "Sluit de app af en open hem niet opnieuw tijdens het interview.",

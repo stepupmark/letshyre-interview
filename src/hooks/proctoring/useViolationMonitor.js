@@ -81,11 +81,13 @@ function writeStrikes(sessionId, strikes) {
   }
 }
 
-// The desktop app re-sends a connected display every 15s. A gap longer than
-// this means it was unplugged, so the next report is a new incident.
+// The desktop app re-sends a held condition (a connected display, a blocked app
+// it couldn't close) every 15s. A gap longer than this means it is gone, so the
+// next report is a new incident.
 export const DISPLAY_GONE_MS = 25_000;
-// A display left connected strikes again after this, until the limit ends it.
-const DISPLAY_RESTRIKE_MS = HELD_RESTRIKE_SECONDS * 1000;
+export const INCIDENT_GONE_MS = DISPLAY_GONE_MS;
+// A condition left in place strikes again after this, until the limit ends it.
+const HELD_RESTRIKE_MS = HELD_RESTRIKE_SECONDS * 1000;
 const WINDOW_SWITCH_IMAGE = "/window-switch.svg";
 
 // Fetched up front so a warning never opens on a blank picture.
@@ -95,10 +97,23 @@ function preloadWarningImages() {
 }
 
 function electronViolation(payload) {
-  const { type, detail, titleKey, descriptionKey, fixKey, imagePath, apps, strike, logOnly } =
-    resolveElectronViolation(payload);
+  const {
+    type,
+    strikeKey,
+    detail,
+    titleKey,
+    descriptionKey,
+    fixKey,
+    imagePath,
+    apps,
+    strike,
+    logOnly,
+    warnBeforeStart,
+  } = resolveElectronViolation(payload);
   return {
     type,
+    strikeKey,
+    warnBeforeStart,
     source: "electron",
     detail,
     titleKey,
@@ -156,7 +171,8 @@ export function useViolationMonitor({
   // Flushed by the effect below once the session loads.
   const pendingElectronRef = useRef([]);
   const pendingHardBlockRef = useRef(false);
-  const displayRef = useRef({ startedAt: 0, lastSeenAt: 0 });
+  // Electron strike incidents by strike key: when each started and was last reported.
+  const incidentsRef = useRef(new Map());
 
   // Strikes held back by the reaction window, one per strike key, landed in the
   // order they started once the window is over.
@@ -563,7 +579,7 @@ export function useViolationMonitor({
   );
 
   const handleElectronViolation = useCallback(
-    (violation) => {
+    (violation, { beforeStart = false } = {}) => {
       const raised = electronViolation(violation);
       if (raised.logOnly) {
         recordViolationEvent({
@@ -586,22 +602,32 @@ export function useViolationMonitor({
       }
       if (!raised.strike) return raiseViolation(raised);
 
-      // One connected display is one incident however often it is reported.
-      const now = Date.now();
-      const display = displayRef.current;
-      if (!display.lastSeenAt || now - display.lastSeenAt > DISPLAY_GONE_MS) {
-        display.startedAt = now;
+      // An app found before the interview started has already been closed by
+      // the desktop app: warn without a strike. If it is still there, the next
+      // report (15s later) is a strike like any other.
+      if (beforeStart && raised.warnBeforeStart) {
+        return raiseViolation({
+          ...raised,
+          countsAsViolation: false,
+          detail: { ...raised.detail, before_start: true },
+        });
       }
-      display.lastSeenAt = now;
+
+      // One held condition (a display, an app per category) is one incident
+      // however often it is reported, and strikes again only while it stays.
+      const now = Date.now();
+      const incidents = incidentsRef.current;
+      const known = incidents.get(raised.strikeKey);
+      const startedAt = known && now - known.lastSeenAt <= INCIDENT_GONE_MS ? known.startedAt : now;
+      incidents.set(raised.strikeKey, { startedAt, lastSeenAt: now });
       return raiseViolation({
         ...raised,
-        strikeKey: "ELECTRON_DISPLAY",
         incident: true,
         ongoing: true,
-        incidentStartedAt: display.startedAt,
-        restrikeAfterMs: DISPLAY_RESTRIKE_MS,
+        incidentStartedAt: startedAt,
+        restrikeAfterMs: HELD_RESTRIKE_MS,
         remindWhileHeld: true,
-        heldTtlMs: DISPLAY_GONE_MS,
+        heldTtlMs: INCIDENT_GONE_MS,
       });
     },
     [raiseViolation],
@@ -638,7 +664,7 @@ export function useViolationMonitor({
       onHardBlockRef.current?.();
       return;
     }
-    for (const violation of pending) handleElectronViolation(violation);
+    for (const violation of pending) handleElectronViolation(violation, { beforeStart: true });
   }, [isActive, handleElectronViolation]);
 
   // Anti-cheat: disable right-click, copy, paste, cut
