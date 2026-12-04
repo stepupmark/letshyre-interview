@@ -2089,3 +2089,198 @@ describe("useViolationMonitor apps found by the desktop app", () => {
     expect(result.current.securityBlock).toBeNull();
   });
 });
+
+describe("useViolationMonitor security agent outages", () => {
+  it("are logged with the review flag, never a strike or the end of the interview", () => {
+    const events = [];
+    const unsubscribe = subscribeToViolationLog((event) => events.push(event));
+    const onHardBlock = vi.fn();
+    const { result, incrementViolation } = setup({ onHardBlock });
+
+    let outcome;
+    act(() => {
+      outcome = result.current.handleElectronViolation({
+        code: "agent_unreachable",
+        isHardBlock: true,
+        agentOutage: { phase: "review", number: 2, totalDownMs: 300000, review: true },
+      });
+    });
+    unsubscribe();
+
+    expect(outcome).toBe("logged");
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(onHardBlock).not.toHaveBeenCalled();
+    expect(result.current.showTabWarning).toBe(false);
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: "ELECTRON_AGENTOUTAGE",
+        outcome: "logged",
+        counts_as_strike: false,
+        agent_outage_phase: "review",
+        review_needed: true,
+      }),
+    );
+  });
+
+  it("before the interview starts are logged too, and nothing ends it once it starts", () => {
+    const onHardBlock = vi.fn();
+    const { result, rerender, incrementViolation } = setup({ isActive: false, onHardBlock });
+
+    act(() => {
+      result.current.handleElectronViolation({ code: "agent_unreachable", isHardBlock: true });
+    });
+    rerender({ isActive: true, incrementViolation, sessionViolations: 0, onHardBlock });
+
+    expect(onHardBlock).not.toHaveBeenCalled();
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(result.current.showTabWarning).toBe(false);
+  });
+});
+
+describe("useViolationMonitor things the candidate didn't do", () => {
+  let focused;
+  const setHidden = (hidden) =>
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+  const setFullscreen = (active) =>
+    Object.defineProperty(document, "fullscreenElement", {
+      value: active ? {} : null,
+      configurable: true,
+    });
+  const setViewport = ({ width, height }) => {
+    Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: height, configurable: true });
+  };
+  const wait = (ms) => act(() => vi.advanceTimersByTime(ms));
+  const blur = () =>
+    act(() => {
+      focused = false;
+      window.dispatchEvent(new Event("blur"));
+    });
+  const refocus = () =>
+    act(() => {
+      focused = true;
+      window.dispatchEvent(new Event("focus"));
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    Object.defineProperty(window.screen, "availWidth", { value: 1000, configurable: true });
+    Object.defineProperty(window.screen, "availHeight", { value: 800, configurable: true });
+    setViewport({ width: 1000, height: 800 });
+    setFullscreen(true);
+    setHidden(false);
+    window.electronAPI = { onViolation: () => {} };
+  });
+
+  afterEach(() => {
+    delete window.electronAPI;
+    document.hasFocus.mockRestore();
+    setFullscreen(false);
+    setHidden(false);
+    vi.useRealTimers();
+  });
+
+  it("an AI-looking window or connection warns first, and strikes only if it stays", () => {
+    const { result, incrementViolation } = setup({ startCount: -10 });
+    const signal = { code: "ai_signal", category: "agent", apps: ["b.exe"] };
+
+    act(() => result.current.handleElectronViolation(signal));
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(result.current.violationInfo).toMatchObject({
+      titleKey: "violations.electron.aiTool.title",
+      counts: false,
+    });
+    act(() => result.current.dismissWarning());
+
+    wait(15_000);
+    let outcome;
+    act(() => {
+      outcome = result.current.handleElectronViolation(signal);
+    });
+    expect(outcome).toBe("warned");
+    expect(result.current.showTabWarning).toBe(false);
+
+    wait(15_000);
+    act(() => result.current.handleElectronViolation(signal));
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+  });
+
+  it("an AI-looking signal that goes away costs nothing", () => {
+    const { result, incrementViolation } = setup();
+
+    act(() => result.current.handleElectronViolation({ code: "ai_signal", category: "agent" }));
+    act(() => result.current.dismissWarning());
+    wait(120_000);
+
+    expect(incrementViolation).not.toHaveBeenCalled();
+  });
+
+  it.each(["check_unverified", "window_minimize", "fullscreen_exit", "launch_link"])(
+    "%s from the desktop app is only logged",
+    (code) => {
+      const onHardBlock = vi.fn();
+      const { result, incrementViolation } = setup({ onHardBlock });
+      let outcome;
+      act(() => {
+        outcome = result.current.handleElectronViolation({ code, isHardBlock: true });
+      });
+      expect(outcome).toBe("logged");
+      expect(incrementViolation).not.toHaveBeenCalled();
+      expect(onHardBlock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a focus loss to a Windows prompt is not struck", () => {
+    const events = [];
+    const unsubscribe = subscribeToViolationLog((event) => events.push(event));
+    const { result, incrementViolation } = setup();
+
+    blur();
+    act(() =>
+      result.current.handleElectronViolation({
+        code: "focus_lost",
+        apps: ["consent.exe"],
+        systemPopup: true,
+      }),
+    );
+    wait(10_000);
+    unsubscribe();
+
+    expect(incrementViolation).not.toHaveBeenCalled();
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "WINDOW_FOCUS", outcome: "system_popup" }),
+    );
+  });
+
+  it("once focus is back, the next focus loss counts again", () => {
+    const { result, incrementViolation } = setup();
+
+    blur();
+    act(() => result.current.handleElectronViolation({ code: "focus_lost", systemPopup: true }));
+    refocus();
+    blur();
+    wait(5_000);
+
+    expect(incrementViolation).toHaveBeenCalledTimes(1);
+  });
+
+  it("the page leaving fullscreen or shrinking inside the desktop app is only logged", () => {
+    const { incrementViolation } = setup();
+
+    act(() => {
+      setFullscreen(false);
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    wait(5_000);
+    act(() => {
+      setViewport({ width: 600, height: 400 });
+      window.dispatchEvent(new Event("resize"));
+    });
+    wait(5_000);
+
+    expect(incrementViolation).not.toHaveBeenCalled();
+  });
+});

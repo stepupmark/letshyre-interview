@@ -13,6 +13,7 @@ const SAMPLES = {
     event: "AI assistant detected: ChatGPT",
     autoClose: true,
   },
+  ai_signal: { category: "agent", apps: ["b.exe"], event: "AI service activity detected: b.exe" },
   overlay: { category: "agent", apps: ["Cluely"], event: "Transparent overlay window detected" },
   renamed_app: {
     category: "agent",
@@ -40,6 +41,7 @@ const SAMPLES = {
   fullscreen_exit: { category: null, event: "Fullscreen exit detected" },
   focus_lost: { category: null, event: "Interview window lost focus" },
   virtual_desktop: { category: null, event: "Virtual desktop switch detected" },
+  launch_link: { category: null, event: "Launch link ignored during the interview" },
 };
 
 export const VIOLATION_CODES = Object.keys(SAMPLES);

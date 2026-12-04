@@ -80,7 +80,8 @@ const CAMERA_GRACE_TICKS = 3;
 
 // The camera itself going away, as opposed to the AI service failing, which
 // only ever degrades. Checked on its own clock so failure backoff can't stretch it.
-export const CAMERA_OFF_AFTER_MS = 10_000;
+// Long enough for CandidateCameraCard to reopen a camera that dropped out.
+export const CAMERA_OFF_AFTER_MS = 15_000;
 export const CAMERA_OFF_HINT_MS = 1_000;
 const CAMERA_CHECK_MS = 1_000;
 

@@ -91,6 +91,9 @@ const HELD_RESTRIKE_MS = HELD_RESTRIKE_SECONDS * 1000;
 const WINDOW_SWITCH_IMAGE = "/window-switch.svg";
 
 // Fetched up front so a warning never opens on a blank picture.
+const inDesktopApp = () =>
+  typeof window !== "undefined" && typeof window.electronAPI?.onViolation === "function";
+
 function preloadWarningImages() {
   const paths = new Set([...WARNING_IMAGES, ...ELECTRON_IMAGES]);
   for (const path of paths) new Image().src = path;
@@ -109,11 +112,15 @@ function electronViolation(payload) {
     strike,
     logOnly,
     warnBeforeStart,
+    warnFirst,
+    systemPopup,
   } = resolveElectronViolation(payload);
   return {
     type,
     strikeKey,
     warnBeforeStart,
+    warnFirst,
+    systemPopup,
     source: "electron",
     detail,
     titleKey,
@@ -173,6 +180,9 @@ export function useViolationMonitor({
   const pendingHardBlockRef = useRef(false);
   // Electron strike incidents by strike key: when each started and was last reported.
   const incidentsRef = useRef(new Map());
+  // The desktop app said a Windows prompt (UAC, Windows Update...) took focus:
+  // that focus loss isn't the candidate's. Cleared when focus comes back.
+  const systemPopupRef = useRef(false);
 
   // Strikes held back by the reaction window, one per strike key, landed in the
   // order they started once the window is over.
@@ -581,6 +591,7 @@ export function useViolationMonitor({
   const handleElectronViolation = useCallback(
     (violation, { beforeStart = false } = {}) => {
       const raised = electronViolation(violation);
+      if (raised.systemPopup) systemPopupRef.current = true;
       if (raised.logOnly) {
         recordViolationEvent({
           source: "electron",
@@ -618,13 +629,38 @@ export function useViolationMonitor({
       const now = Date.now();
       const incidents = incidentsRef.current;
       const known = incidents.get(raised.strikeKey);
-      const startedAt = known && now - known.lastSeenAt <= INCIDENT_GONE_MS ? known.startedAt : now;
+      const ongoingIncident = known && now - known.lastSeenAt <= INCIDENT_GONE_MS;
+      const startedAt = ongoingIncident ? known.startedAt : now;
       incidents.set(raised.strikeKey, { startedAt, lastSeenAt: now });
+
+      // Something background software can cause: the first report only warns,
+      // and it strikes only if it is still there after the held time.
+      let strikeFrom = startedAt;
+      if (raised.warnFirst) {
+        if (now - startedAt < HELD_RESTRIKE_MS) {
+          if (ongoingIncident) {
+            recordViolationEvent({
+              source: "electron",
+              type: raised.type,
+              outcome: "warned",
+              ...raised.detail,
+            });
+            return "warned";
+          }
+          return raiseViolation({
+            ...raised,
+            countsAsViolation: false,
+            detail: { ...raised.detail, warn_first: true },
+          });
+        }
+        strikeFrom = startedAt + HELD_RESTRIKE_MS;
+      }
+
       return raiseViolation({
         ...raised,
         incident: true,
         ongoing: true,
-        incidentStartedAt: startedAt,
+        incidentStartedAt: strikeFrom,
         restrikeAfterMs: HELD_RESTRIKE_MS,
         remindWhileHeld: true,
         heldTtlMs: INCIDENT_GONE_MS,
@@ -796,6 +832,14 @@ export function useViolationMonitor({
       focusTimer = setTimeout(() => {
         focusTimer = null;
         if (document.hidden || document.hasFocus() || permissionPrompts > 0) return;
+        if (systemPopupRef.current) {
+          recordViolationEvent({
+            source: "window_focus",
+            type: "WINDOW_FOCUS",
+            outcome: "system_popup",
+          });
+          return;
+        }
         leaveWindow(
           {
             type: "WINDOW_FOCUS",
@@ -813,7 +857,9 @@ export function useViolationMonitor({
     // Back before the focus loss was confirmed: no strike on its own, but it
     // happened, and enough of them close together are one.
     const handleFocus = () => {
-      if (focusTimer && isActiveRef.current) {
+      const systemPopup = systemPopupRef.current;
+      systemPopupRef.current = false;
+      if (focusTimer && isActiveRef.current && !systemPopup) {
         const now = Date.now();
         recordViolationEvent({
           source: "window_focus",
@@ -856,6 +902,16 @@ export function useViolationMonitor({
       // Esc pressed while reading a warning drops fullscreen without leaving the
       // page, and closing the warning restores it.
       if (isWarningOpenRef.current && !document.hidden && document.hasFocus()) return;
+      // The desktop app holds its window in kiosk fullscreen; the page losing
+      // fullscreen there is a display change, not the candidate.
+      if (inDesktopApp() && !document.hidden && document.hasFocus()) {
+        recordViolationEvent({
+          source: "fullscreen_exit",
+          type: "FULLSCREEN_EXIT",
+          outcome: "logged",
+        });
+        return;
+      }
       leaveWindow({
         type: "FULLSCREEN_EXIT",
         source: "fullscreen_exit",
@@ -895,6 +951,16 @@ export function useViolationMonitor({
         confirmTimer = setTimeout(() => {
           if (!isWindowShrunk()) return;
           if (Date.now() - lastFullscreenChangeRef.current < CASCADE_WINDOW_MS) return;
+          // The desktop app keeps its window covering the display; a smaller
+          // page there is a display change settling, not the candidate.
+          if (inDesktopApp()) {
+            recordViolationEvent({
+              source: "window_resize",
+              type: "WINDOW_RESIZE",
+              outcome: "logged",
+            });
+            return;
+          }
           leaveWindow({
             type: "WINDOW_RESIZE",
             source: "window_resize",

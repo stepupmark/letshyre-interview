@@ -380,13 +380,13 @@ describe("camera turned off", () => {
   const liveTrack = () => ({ readyState: "live", muted: false });
   const videoWith = (track) => ({ srcObject: { getVideoTracks: () => [track] } });
 
-  it("strikes once the camera has been off for more than 10 seconds", async () => {
+  it("strikes once the camera has been off for more than 15 seconds", async () => {
     const track = liveTrack();
     const { onViolation } = start(undefined, undefined, videoWith(track));
 
     await vi.advanceTimersByTimeAsync(3_000);
     track.readyState = "ended";
-    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.advanceTimersByTimeAsync(16_000);
     expect(strikesOf(onViolation, "CAMERA_OFF")).toHaveLength(0);
 
     await vi.advanceTimersByTimeAsync(1_000);
@@ -411,14 +411,14 @@ describe("camera turned off", () => {
 
     await vi.advanceTimersByTimeAsync(1_000);
     track.muted = true;
-    await vi.advanceTimersByTimeAsync(22_000);
+    await vi.advanceTimersByTimeAsync(27_000);
     track.muted = false;
     await vi.advanceTimersByTimeAsync(2_000);
     track.muted = true;
-    await vi.advanceTimersByTimeAsync(12_000);
+    await vi.advanceTimersByTimeAsync(18_000);
 
     const starts = strikesOf(onViolation, "CAMERA_OFF").map((v) => v.incidentStartedAt);
-    expect(starts).toEqual([2_000, 2_000, 2_000, 26_000]);
+    expect(starts).toEqual([2_000, 2_000, 2_000, 31_000]);
     expect(events).toContainEqual(
       expect.objectContaining({ type: "CAMERA_OFF", outcome: "recovered" }),
     );
@@ -468,7 +468,7 @@ describe("camera turned off", () => {
 
     await vi.advanceTimersByTimeAsync(2_000);
     camera.ready = false;
-    await vi.advanceTimersByTimeAsync(12_000);
+    await vi.advanceTimersByTimeAsync(17_000);
 
     expect(strikesOf(onViolation, "CAMERA_OFF")[0]).toMatchObject({
       detail: { reason: "no_frames" },

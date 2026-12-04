@@ -19,9 +19,16 @@ const electronCopy = (key) => ({
 // first report only warns (useViolationMonitor flushes it that way).
 const appStrike = (key) => ({ ...electronCopy(key), strike: true, warnBeforeStart: true });
 
+// Things the candidate didn't do (our own checks failing, Windows changing the
+// window, a late launch link): the desktop app handles them, the site logs them.
+const logged = (key, copyKey) => ({ ...electronCopy(copyKey), key, logOnly: true });
+
 const BY_KEY = {
   blockedApp: appStrike("blockedApp"),
   aiTool: appStrike("aiTool"),
+  // A window title or connection that looks like an AI service: background
+  // software can cause either, so the first report of an incident only warns.
+  aiSignal: { ...appStrike("aiTool"), key: "aiSignal", warnFirst: true },
   overlay: electronCopy("overlay"),
   renamedApp: appStrike("renamedApp"),
   externalDisplay: { ...electronCopy("externalDisplay"), strike: true, imagePath: DISPLAY_IMAGE },
@@ -31,12 +38,20 @@ const BY_KEY = {
   virtualMachine: appStrike("virtualMachine"),
   virtualCamera: electronCopy("virtualCamera"),
   securityMonitor: electronCopy("securityMonitor"),
+  // The security agent is the desktop app's own: it restarts it silently, and an
+  // outage is only logged. A long or repeated one flags the interview for review.
+  agentOutage: logged("agentOutage", "securityMonitor"),
+  checkOutage: logged("checkOutage", "securityMonitor"),
+  windowMinimize: logged("windowMinimize", "windowAction"),
+  launchLink: logged("launchLink", "generic"),
   windowAction: electronCopy("windowAction"),
   fullscreenExit: {
     key: "fullscreenExit",
     titleKey: "violations.fullscreenExit.title",
     descriptionKey: "violations.fullscreenExit.description",
     fixKey: "inInterview.fix.fullscreenExit",
+    // Kiosk fullscreen can only be left by Windows (display changes); the app restores it.
+    logOnly: true,
   },
   generic: electronCopy("generic"),
   // The site's own focus tracking already strikes leaving the window, so these are only logged.
@@ -59,6 +74,7 @@ const BY_KEY = {
 export const KEY_BY_CODE = {
   blocked_app: "blockedApp",
   ai_tool: "aiTool",
+  ai_signal: "aiSignal",
   overlay: "overlay",
   renamed_app: "renamedApp",
   external_display: "externalDisplay",
@@ -67,13 +83,14 @@ export const KEY_BY_CODE = {
   virtual_machine: "virtualMachine",
   virtual_camera: "virtualCamera",
   suspicious_activity: "generic",
-  agent_unreachable: "securityMonitor",
-  check_unverified: "securityMonitor",
-  window_minimize: "windowAction",
+  agent_unreachable: "agentOutage",
+  check_unverified: "checkOutage",
+  window_minimize: "windowMinimize",
   close_attempt: "windowAction",
   fullscreen_exit: "fullscreenExit",
   focus_lost: "focusLost",
   virtual_desktop: "virtualDesktop",
+  launch_link: "launchLink",
 };
 
 export const ELECTRON_IMAGES = [
@@ -101,6 +118,32 @@ const PATH = /[A-Za-z]:\\[^'"]*|\/(?:Users|home)\/[^'"\s]*/g;
 // Older desktop builds put the agent's raw finding in the text, file paths included.
 export function redactEvent(event) {
   return typeof event === "string" ? event.replace(PATH, "[path]").slice(0, 300) : undefined;
+}
+
+const OUTAGE_FIELDS = {
+  check: "outage_check",
+  phase: "agent_outage_phase",
+  number: "agent_outage_number",
+  startedAt: "agent_outage_started_at",
+  durationMs: "agent_outage_duration_ms",
+  outages: "agent_outages",
+  totalDownMs: "agent_down_total_ms",
+  cause: "agent_outage_cause",
+  exitCode: "agent_exit_code",
+};
+
+// What the reviewer needs about an agent outage, and the review flag.
+function outageDetail(outage) {
+  if (!outage || typeof outage !== "object") return {};
+  const detail = {};
+  for (const [from, to] of Object.entries(OUTAGE_FIELDS)) {
+    const value = outage[from];
+    if (typeof value === "string" || Number.isFinite(value)) detail[to] = value;
+  }
+  const evidence = appNames(outage.evidence);
+  if (evidence.length) detail.agent_outage_evidence = evidence;
+  if (outage.review === true) detail.review_needed = true;
+  return detail;
 }
 
 function appNames(apps) {
@@ -143,6 +186,8 @@ export function resolveElectronViolation(payload = {}) {
     strike: copy.strike === true,
     logOnly: copy.logOnly === true || background,
     warnBeforeStart: copy.warnBeforeStart === true,
+    warnFirst: copy.warnFirst === true,
+    systemPopup: copy.key === "focusLost" && payload.systemPopup === true,
     apps: appNames(payload.apps),
     detail: {
       ...(typeof payload.code === "string" ? { code: payload.code } : {}),
@@ -152,6 +197,9 @@ export function resolveElectronViolation(payload = {}) {
       ...(payload.redelivered ? { redelivered: true } : {}),
       ...(autoClose ? { auto_closed: true } : {}),
       ...(background ? { background: true } : {}),
+      ...(copy.key === "agentOutage" ? outageDetail(payload.agentOutage) : {}),
+      ...(copy.key === "checkOutage" ? outageDetail(payload.checkOutage) : {}),
+      ...(payload.systemPopup === true ? { system_popup: true } : {}),
       ...(Number.isFinite(payload.recordingOffsetMs)
         ? { electron_recording_offset_ms: payload.recordingOffsetMs }
         : {}),

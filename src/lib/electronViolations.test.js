@@ -15,6 +15,7 @@ const valueAt = (path) => path.split(".").reduce((node, key) => node?.[key], int
 const CODES = [
   ["blocked_app", "blockedApp"],
   ["ai_tool", "aiTool"],
+  ["ai_signal", "aiSignal"],
   ["overlay", "overlay"],
   ["renamed_app", "renamedApp"],
   ["external_display", "externalDisplay"],
@@ -22,13 +23,14 @@ const CODES = [
   ["remote_session", "remoteSession"],
   ["virtual_machine", "virtualMachine"],
   ["suspicious_activity", "generic"],
-  ["agent_unreachable", "securityMonitor"],
-  ["check_unverified", "securityMonitor"],
-  ["window_minimize", "windowAction"],
+  ["agent_unreachable", "agentOutage"],
+  ["check_unverified", "checkOutage"],
+  ["window_minimize", "windowMinimize"],
   ["close_attempt", "windowAction"],
   ["fullscreen_exit", "fullscreenExit"],
   ["focus_lost", "focusLost"],
   ["virtual_desktop", "virtualDesktop"],
+  ["launch_link", "launchLink"],
 ];
 
 describe("resolveElectronViolation", () => {
@@ -52,6 +54,7 @@ describe("resolveElectronViolation", () => {
     expect(strikes.map(([code]) => code)).toEqual([
       "blocked_app",
       "ai_tool",
+      "ai_signal",
       "renamed_app",
       "external_display",
       "mirrored_display",
@@ -137,7 +140,7 @@ describe("leaving the window", () => {
 describe("isElectronHardBlock", () => {
   it("follows the desktop app, except for strike codes", () => {
     expect(isElectronHardBlock({ code: "close_attempt", isHardBlock: true })).toBe(true);
-    expect(isElectronHardBlock({ code: "agent_unreachable", isHardBlock: true })).toBe(true);
+    expect(isElectronHardBlock({ code: "agent_unreachable", isHardBlock: true })).toBe(false);
     for (const code of [
       "blocked_app",
       "ai_tool",
@@ -198,10 +201,97 @@ describe("apps found during the interview", () => {
     expect(warns.map(([code]) => code)).toEqual([
       "blocked_app",
       "ai_tool",
+      "ai_signal",
       "renamed_app",
       "remote_session",
       "virtual_machine",
     ]);
+  });
+});
+
+describe("security agent outages", () => {
+  it("are only logged, whatever an older desktop build says", () => {
+    expect(resolveElectronViolation({ code: "agent_unreachable" }).logOnly).toBe(true);
+    expect(isElectronHardBlock({ code: "agent_unreachable", isHardBlock: true })).toBe(false);
+    // Nor does the app's own display or process check failing.
+    expect(isElectronHardBlock({ code: "check_unverified", isHardBlock: true })).toBe(false);
+  });
+
+  it("keep what the reviewer needs and flag the interview for review", () => {
+    const { detail } = resolveElectronViolation({
+      code: "agent_unreachable",
+      agentOutage: {
+        phase: "down",
+        number: 6,
+        startedAt: "2026-12-04T10:00:00.000Z",
+        outages: 6,
+        totalDownMs: 42000,
+        review: true,
+        cause: "exited",
+        exitCode: 1,
+        evidence: ["focus_lost", "running:taskmgr.exe", 7],
+        extra: "dropped",
+      },
+    });
+    expect(detail).toMatchObject({
+      agent_outage_phase: "down",
+      agent_outage_number: 6,
+      agent_outage_started_at: "2026-12-04T10:00:00.000Z",
+      agent_outages: 6,
+      agent_down_total_ms: 42000,
+      agent_outage_cause: "exited",
+      agent_exit_code: 1,
+      agent_outage_evidence: ["focus_lost", "running:taskmgr.exe"],
+      review_needed: true,
+    });
+    expect(detail.extra).toBeUndefined();
+  });
+
+  it("are not flagged for review until the desktop app says so", () => {
+    const { detail } = resolveElectronViolation({
+      code: "agent_unreachable",
+      agentOutage: { phase: "up", number: 1, durationMs: 8000, review: false },
+    });
+    expect(detail.review_needed).toBeUndefined();
+    expect(detail.agent_outage_duration_ms).toBe(8000);
+  });
+});
+
+describe("things the candidate didn't do", () => {
+  it.each(["check_unverified", "window_minimize", "fullscreen_exit", "launch_link"])(
+    "%s is only logged, whatever an older desktop build says",
+    (code) => {
+      expect(resolveElectronViolation({ code }).logOnly).toBe(true);
+      expect(isElectronHardBlock({ code, isHardBlock: true })).toBe(false);
+    },
+  );
+
+  it("an AI-looking window or connection is a strike that warns first", () => {
+    const signal = resolveElectronViolation({ code: "ai_signal", category: "agent" });
+    expect(signal).toMatchObject({ strike: true, warnFirst: true, logOnly: false });
+    expect(isElectronHardBlock({ code: "ai_signal", isHardBlock: true })).toBe(false);
+  });
+
+  it("keeps which check was unverified for the reviewer", () => {
+    const { detail } = resolveElectronViolation({
+      code: "check_unverified",
+      checkOutage: { check: "process", phase: "review", totalDownMs: 300000, review: true },
+    });
+    expect(detail).toMatchObject({
+      outage_check: "process",
+      agent_outage_phase: "review",
+      review_needed: true,
+    });
+  });
+
+  it("marks a focus loss to a Windows prompt", () => {
+    const popup = resolveElectronViolation({ code: "focus_lost", systemPopup: true });
+    expect(popup.systemPopup).toBe(true);
+    expect(popup.detail.system_popup).toBe(true);
+    expect(resolveElectronViolation({ code: "focus_lost" }).systemPopup).toBe(false);
+    expect(resolveElectronViolation({ code: "blocked_app", systemPopup: true }).systemPopup).toBe(
+      false,
+    );
   });
 });
 
