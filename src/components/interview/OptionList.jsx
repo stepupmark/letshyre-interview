@@ -1,11 +1,26 @@
+// Options normally arrive as strings ("A. Yes"), but one non-string option used
+// to crash the whole question panel. Read the text out of whatever came, and
+// select and submit that text, which is what a string option sends.
+function optionText(option) {
+  if (typeof option === "string") return option;
+  if (typeof option === "number" || typeof option === "boolean") return String(option);
+  if (option && typeof option === "object") {
+    const text = option.text ?? option.label ?? option.option ?? option.value;
+    return text === undefined || text === null ? "" : String(text);
+  }
+  return "";
+}
+
 export default function OptionList({ options, selected, onSelect, className = "" }) {
+  const items = (Array.isArray(options) ? options : []).map(optionText).filter(Boolean);
+
   return (
     <div
       className={`flex flex-col gap-3 ${className}`}
       role="radiogroup"
       aria-label="Answer options"
     >
-      {options.map((item, index) => {
+      {items.map((item, index) => {
         const isSelected = selected === item;
         const letter = String.fromCharCode(65 + index);
         const cleanItem = item.replace(/^[A-Za-z][.)]\s*/, "");

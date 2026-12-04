@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useState } from "react";
+import { memo, Suspense, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,13 +11,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
 // Lazy-loaded so each question type ships in its own chunk and only the type
-// actually rendered is downloaded.
-const TypingQuestion = lazy(() => import("./questions/TypingQuestion"));
-const McqQuestion = lazy(() => import("./questions/McqQuestion"));
-const VoiceQuestion = lazy(() => import("./questions/VoiceQuestion"));
-const CodeQuestion = lazy(() => import("./questions/CodeQuestion"));
+// actually rendered is downloaded. The first question of a type can arrive
+// minutes in, so a failed fetch is retried before the panel gives up.
+const TypingQuestion = lazyWithRetry(() => import("./questions/TypingQuestion"));
+const McqQuestion = lazyWithRetry(() => import("./questions/McqQuestion"));
+const VoiceQuestion = lazyWithRetry(() => import("./questions/VoiceQuestion"));
+const CodeQuestion = lazyWithRetry(() => import("./questions/CodeQuestion"));
 
 function QuestionLoader() {
   const { t } = useTranslation("questions");

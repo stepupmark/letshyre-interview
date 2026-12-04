@@ -59,6 +59,20 @@ describe("QuestionRenderer", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("shows and submits options that don't arrive as plain strings", async () => {
+    const onSubmit = renderQuestion({
+      type: "MCQ",
+      text: "Pick one.",
+      options: [{ id: 1, text: "A. Yes" }, { label: "B. No" }, 3, null],
+    });
+
+    expect(await screen.findAllByRole("radio")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("radio", { name: /B\. No/ }));
+    fireEvent.click(screen.getByRole("button", { name: /next question/i }));
+
+    expect(onSubmit).toHaveBeenCalledWith({ selected_option: "B. No" });
+  });
+
   it("asks before the last answer ends the interview", async () => {
     const onSubmit = renderQuestion(typing, { isLastQuestion: true });
 

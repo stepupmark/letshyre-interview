@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useRef, useCallback } from "react";
+import { Suspense, useEffect, useState, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
@@ -11,9 +11,10 @@ import HeldViolationBanner from "@components/interview/HeldViolationBanner";
 import OfflineBanner from "@components/interview/OfflineBanner";
 import FullscreenPrompt from "@components/interview/FullscreenPrompt";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 
 // Heavy result view — only needed once at the very end, so load it on demand.
-const ScoreCard = lazy(() => import("@components/interview/ScoreCard"));
+const ScoreCard = lazyWithRetry(() => import("@components/interview/ScoreCard"));
 import AutoSubmitLoader from "@components/interview/AutoSubmitLoader";
 import TerminationNotice from "@components/interview/TerminationNotice";
 import { InitialLoadingUi } from "@/components/interview/InitialLoadingUi";
@@ -376,7 +377,7 @@ export function Interview() {
       {isCompleted || isExpired ? (
         <main className="mx-auto h-[calc(100vh-80px)] w-full overflow-y-auto px-8 py-6">
           {session?.scorecard ? (
-            <ErrorBoundary>
+            <ErrorBoundary name="scorecard">
               <Suspense fallback={null}>
                 <ScoreCard scorecard={session.scorecard} endReason={session.end_reason} />
               </Suspense>
@@ -429,7 +430,7 @@ export function Interview() {
               <div className="min-h-full rounded-[28px] bg-[#f5f7fc] p-6 shadow-sm">
                 <OfflineBanner disconnects={session.internet_disconnect_count ?? 0} />
                 {!showTabWarning && <HeldViolationBanner items={heldViolations} />}
-                <ErrorBoundary>
+                <ErrorBoundary name="question_panel">
                   <QuestionRenderer
                     question={question}
                     onSubmit={handleSubmit}
