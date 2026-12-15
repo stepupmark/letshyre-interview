@@ -20,6 +20,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import QuestionContent from "./QuestionContent";
 import CodeBlock from "./CodeBlock";
+import VoiceAnswer from "./VoiceAnswer";
 import { WhatHappensNext } from "./WhatHappensNext";
 import { END_REASONS } from "@/lib/terminationReasons";
 
@@ -81,7 +82,13 @@ function Answer({ q }) {
   const { t } = useTranslation("interview");
   const type = (q.type || "").toUpperCase();
 
-  if (type === "AUDIO") return null;
+  if (type === "AUDIO") {
+    return (
+      <AnswerRow label={t("scoreCard.yourAnswer")}>
+        <VoiceAnswer url={q.candidate_audio_file_url} />
+      </AnswerRow>
+    );
+  }
 
   if (!isAnswered(q)) {
     return (

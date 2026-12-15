@@ -9,6 +9,8 @@ import {
   mockResponse,
   scenarioOf,
   SLOW_START_MS,
+  VOICE_ANSWER_URL,
+  voiceAnswerWav,
 } from "./mockApi.js";
 
 const post = (url, scenario, state = createMockState()) =>
@@ -35,7 +37,19 @@ describe("mock api", () => {
     expect(answers.slice(0, 3).map((a) => a.current_index)).toEqual([2, 3, 4]);
     expect(answers[2].next_question.type).toBe("PSEUDOCODE_MCQ");
     expect(answers[3].completed).toBe(true);
-    expect(answers[3].scorecard.question_breakdown).toHaveLength(4);
+    const breakdown = answers[3].scorecard.question_breakdown;
+    expect(breakdown).toHaveLength(6);
+    expect(
+      breakdown.filter((q) => q.type === "AUDIO").map((q) => q.candidate_audio_file_url),
+    ).toEqual([VOICE_ANSWER_URL, null]);
+  });
+
+  it("serves a playable WAV for the voice answer", () => {
+    const wav = voiceAnswerWav(1, 8000);
+    expect(wav.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(wav.toString("ascii", 8, 12)).toBe("WAVE");
+    expect(wav.readUInt32LE(40)).toBe(8000 * 2);
+    expect(wav.length).toBe(44 + 8000 * 2);
   });
 
   it("fails the start the ways the site tells apart", () => {

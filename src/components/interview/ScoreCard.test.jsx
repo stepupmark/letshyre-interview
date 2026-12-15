@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
 import ScoreCard from "./ScoreCard";
@@ -17,6 +17,9 @@ beforeAll(async () => {
 
 vi.mock("@/lib/electronRecording", () => ({ stopProctoringOnce: vi.fn() }));
 
+const VOICE_URL =
+  "https://letshyre-aws-prod.s3.amazonaws.com/media/interview_answer_audio/61aa04d1/7_b51d1bb6.webm?X-Amz-Expires=3600&X-Amz-Signature=8845931f";
+
 // Shapes copied from real scorecard responses.
 const breakdown = [
   {
@@ -26,6 +29,7 @@ const breakdown = [
     answer_provided: "",
     audio_file_provided: true,
     audio_data: "audio_answer.webm",
+    candidate_audio_file_url: VOICE_URL,
     transcript: "MBC 뉴스 이덕영입니다.",
     is_correct: false,
   },
@@ -73,6 +77,7 @@ const breakdown = [
     answer_provided: "",
     audio_file_provided: false,
     audio_data: null,
+    candidate_audio_file_url: null,
     transcript: null,
     is_correct: false,
   },
@@ -103,17 +108,87 @@ describe("ScoreCard question breakdown", () => {
     expect(shown).toEqual(breakdown.map((q) => q.question_text));
   });
 
-  it("shows only correct or incorrect for voice questions", () => {
+  it("shows only correct or incorrect for voice questions, never the transcript", () => {
     renderCard();
 
     for (const text of ["Voice question 1", "Voice question 7"]) {
       const voice = card(text);
       expect(voice.getByText("Incorrect")).toBeInTheDocument();
-      expect(voice.queryByText("Your Answer")).not.toBeInTheDocument();
       expect(voice.queryByText("Not answered")).not.toBeInTheDocument();
     }
     expect(screen.queryByText(/MBC/)).not.toBeInTheDocument();
     expect(screen.queryByText(/audio_answer/)).not.toBeInTheDocument();
+  });
+
+  it("plays a voice answer from its recording URL", () => {
+    renderCard();
+
+    const voice = card("Voice question 1");
+    expect(voice.getByText("Your Answer")).toBeInTheDocument();
+    const player = voice.getByLabelText("Recording of your answer");
+    expect(player.tagName).toBe("AUDIO");
+    expect(player).toHaveAttribute("src", VOICE_URL);
+    expect(player).toHaveAttribute("controls");
+    expect(player).toHaveAttribute("preload", "metadata");
+  });
+
+  it("offers no way to download a recording", () => {
+    renderCard();
+
+    const player = screen.getByLabelText("Recording of your answer");
+    expect(player).toHaveAttribute("controlsList", "nodownload");
+    // Right-click would offer "Save audio as…".
+    expect(fireEvent.contextMenu(player)).toBe(false);
+  });
+
+  it("says so when a voice question has no recording", () => {
+    renderCard();
+
+    const voice = card("Voice question 7");
+    expect(voice.getByText("No recording available")).toBeInTheDocument();
+    expect(voice.queryByLabelText("Recording of your answer")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a javascript: URL", "javascript:alert(1)"],
+    ["plain http from another site", "http://example.com/answer.webm"],
+  ])("does not play %s", (_label, url) => {
+    renderCard({
+      scorecard: {
+        overall_score: 0,
+        question_breakdown: [{ ...breakdown[0], candidate_audio_file_url: url }],
+      },
+    });
+
+    expect(screen.queryByLabelText("Recording of your answer")).not.toBeInTheDocument();
+    expect(screen.getByText("No recording available")).toBeInTheDocument();
+  });
+
+  it("says the recording couldn't load when the URL has expired", () => {
+    renderCard();
+
+    fireEvent.error(screen.getByLabelText("Recording of your answer"));
+
+    const voice = card("Voice question 1");
+    expect(voice.getByRole("status")).toHaveTextContent("Couldn't load this recording.");
+    expect(voice.queryByLabelText("Recording of your answer")).not.toBeInTheDocument();
+  });
+
+  it("plays one recording at a time", () => {
+    renderCard({
+      scorecard: {
+        overall_score: 0,
+        question_breakdown: [breakdown[0], { ...breakdown[0], question_number: 2 }],
+      },
+    });
+
+    const [first, second] = screen.getAllByLabelText("Recording of your answer");
+    Object.defineProperty(first, "paused", { value: false, configurable: true });
+    first.pause = vi.fn();
+
+    fireEvent.play(second);
+
+    expect(first.pause).toHaveBeenCalledTimes(1);
   });
 
   it("shows a typed answer as it was entered", () => {

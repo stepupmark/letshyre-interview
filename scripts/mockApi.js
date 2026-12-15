@@ -2,8 +2,13 @@
 // dev server under /__mock. `pnpm dev:mock` points the site at it.
 // Pick a scenario with ?scenario=<name> on the page URL (it is kept in a cookie).
 
+import { Buffer } from "node:buffer";
+
 export const API_PREFIX = "/__mock/api";
 export const AI_PREFIX = "/__mock/ai";
+// The scorecard's voice answer plays from here, standing in for a presigned S3 URL.
+export const MEDIA_PREFIX = "/__mock/media";
+export const VOICE_ANSWER_URL = `${MEDIA_PREFIX}/voice-answer.wav`;
 
 export const SCENARIOS = [
   "normal",
@@ -46,7 +51,7 @@ const QUESTIONS = [
 ];
 
 function scorecard() {
-  return {
+  const card = {
     overall_score: 72.5,
     comm_metrics: {
       clarity: 80,
@@ -68,6 +73,54 @@ function scorecard() {
       is_correct: i % 2 === 1,
     })),
   };
+  // Voice answers come only in the scorecard: the mock interview asks none.
+  card.question_breakdown.push(
+    {
+      question_number: QUESTIONS.length + 1,
+      type: "AUDIO",
+      question_text: "Describe your last project in a minute.",
+      answer_provided: "",
+      audio_file_provided: true,
+      candidate_audio_file_url: VOICE_ANSWER_URL,
+      is_correct: true,
+    },
+    {
+      question_number: QUESTIONS.length + 2,
+      type: "AUDIO",
+      question_text: "What would you change about it?",
+      answer_provided: "",
+      audio_file_provided: false,
+      candidate_audio_file_url: null,
+      is_correct: false,
+    },
+  );
+  return card;
+}
+
+/**
+ * A two-second 440 Hz tone as a 16-bit mono WAV, so the mock needs no binary
+ * file in the repo.
+ * @returns {Buffer}
+ */
+export function voiceAnswerWav(seconds = 2, rate = 8000) {
+  const samples = seconds * rate;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); // PCM
+  wav.writeUInt16LE(1, 22); // mono
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i += 1) {
+    wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 8000), 44 + i * 2);
+  }
+  return wav;
 }
 
 const ok = (body, extra = {}) => ({ status: 200, body, ...extra });
@@ -190,6 +243,12 @@ export function mockApiPlugin() {
   return {
     name: "letshyre-mock-api",
     configureServer(server) {
+      server.middlewares.use(VOICE_ANSWER_URL, (_req, res) => {
+        const wav = voiceAnswerWav();
+        res.setHeader("Content-Type", "audio/wav");
+        res.setHeader("Content-Length", wav.length);
+        res.end(wav);
+      });
       server.middlewares.use((req, res, next) => {
         if (!req.url.startsWith(API_PREFIX) && !req.url.startsWith(AI_PREFIX)) return next();
         // Drain the body; nothing here depends on what was sent.

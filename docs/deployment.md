@@ -11,6 +11,8 @@ Deploys run under the `production` GitHub Environment, restricted to `main`. Bui
 
 `VITE_*` values are inlined at build time, so changing one requires a redeploy, not a restart. Each one must be listed under the build step's `env:` in `deploy.yml` as well as set as a variable; a variable that isn't listed there never reaches the build.
 
+`VITE_AUDIO_MEDIA_ORIGINS` is the page's `media-src`: the S3 origins the scorecard plays recorded voice answers from, space-separated. Left empty, it falls back to the production bucket (`DEFAULT_AUDIO_MEDIA_ORIGINS` in `vite.config.js`). An environment whose recordings live in another bucket must set it, or the browser blocks playback.
+
 > `VITE_MIN_DESKTOP_VERSION` is not listed in `deploy.yml` yet, so the desktop version gate is off in production whatever the variable says. Add it to the `env:` block when the gate is first needed.
 
 ## Caching
