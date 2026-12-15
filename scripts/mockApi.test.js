@@ -86,6 +86,11 @@ describe("mock api", () => {
     expect(post(AUTO, "normal").body.data.ai.scorecard).toBeTruthy();
   });
 
+  it("sees two people in the multiple-faces scenario, and one otherwise", () => {
+    expect(post(`${AI_PREFIX}/api/v1/detect`, "multiple-faces").body.face_count).toBe(2);
+    expect(post(`${AI_PREFIX}/api/v1/detect`, "normal").body.face_count).toBe(1);
+  });
+
   it("picks the scenario from the query, then the cookie, else normal", () => {
     const req = (url, cookie) => ({ url, headers: cookie ? { cookie } : {} });
     expect(scenarioOf(req("/x?scenario=start-500", "mock_scenario=slow-start"))).toBe("start-500");

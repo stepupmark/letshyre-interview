@@ -17,6 +17,7 @@ export const SCENARIOS = [
   "slow-start",
   "detect-failing",
   "face-mismatch-run",
+  "multiple-faces",
   "submit-failing",
 ];
 
@@ -201,7 +202,8 @@ export function mockResponse({ method, url, scenario = "normal", state }) {
         return ok({
           success: true,
           face_detected: true,
-          face_count: 1,
+          // A second person in view, to see the multiple-faces warning locally.
+          face_count: scenario === "multiple-faces" ? 2 : 1,
           confidence_score: 0.95,
           looking_at_camera: true,
           eyes_open: true,

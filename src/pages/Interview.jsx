@@ -415,7 +415,8 @@ export function Interview() {
           <div
             className="grid h-full gap-6"
             style={{
-              gridTemplateColumns: "clamp(320px, 22vw, 420px) 1fr",
+              // Wide enough for a readable camera tile at the frame's own shape.
+              gridTemplateColumns: "clamp(380px, 26vw, 480px) 1fr",
             }}
           >
             {/* LEFT PANEL */}

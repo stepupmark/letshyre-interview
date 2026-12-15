@@ -118,3 +118,56 @@ describe("CandidateCameraCard reopening the camera", () => {
     expect(openCamera).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("CandidateCameraCard showing the whole frame", () => {
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const frameSize = (video, width, height) => {
+    Object.defineProperty(video, "videoWidth", { value: width, configurable: true });
+    Object.defineProperty(video, "videoHeight", { value: height, configurable: true });
+  };
+
+  it("never crops the frame: it is contained, not covered", async () => {
+    const { videoRef } = await mount(vi.fn().mockResolvedValue(fakeStream()));
+
+    expect(videoRef.current).toHaveClass("object-contain");
+    expect(videoRef.current).not.toHaveClass("object-cover");
+    expect(videoRef.current).toHaveClass("max-h-[320px]");
+    // A floor on the height would put bars above and below a wide frame.
+    expect(videoRef.current.className).not.toMatch(/min-h-/);
+  });
+
+  it("assumes 16:9 until the camera reports its size", async () => {
+    const { videoRef } = await mount(vi.fn().mockResolvedValue(fakeStream()));
+
+    expect(Number(videoRef.current.dataset.aspect)).toBeCloseTo(16 / 9);
+  });
+
+  it("takes the shape of what the camera delivers, and follows it when it changes", async () => {
+    const { videoRef } = await mount(vi.fn().mockResolvedValue(fakeStream()));
+
+    frameSize(videoRef.current, 640, 480);
+    act(() => videoRef.current.dispatchEvent(new Event("loadedmetadata")));
+    expect(Number(videoRef.current.dataset.aspect)).toBeCloseTo(4 / 3);
+
+    // A phone used as a webcam, turned upright.
+    frameSize(videoRef.current, 720, 1280);
+    act(() => videoRef.current.dispatchEvent(new Event("resize")));
+    expect(Number(videoRef.current.dataset.aspect)).toBeCloseTo(720 / 1280);
+  });
+
+  it("keeps the last known shape while the camera reports none", async () => {
+    const { videoRef } = await mount(vi.fn().mockResolvedValue(fakeStream()));
+
+    frameSize(videoRef.current, 640, 480);
+    act(() => videoRef.current.dispatchEvent(new Event("loadedmetadata")));
+    frameSize(videoRef.current, 0, 0);
+    act(() => videoRef.current.dispatchEvent(new Event("resize")));
+
+    expect(Number(videoRef.current.dataset.aspect)).toBeCloseTo(4 / 3);
+  });
+});

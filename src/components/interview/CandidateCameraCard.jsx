@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { logger } from "@/lib/logger";
 import { openRealCamera, VIRTUAL_ONLY } from "@/lib/cameraSource";
 import { recordViolationEvent } from "@/lib/violationLog";
+import { useVideoAspect } from "@hooks/useVideoAspect";
 
 // A camera that drops out (driver hiccup, USB power saving, another app taking
 // it) isn't the candidate's doing: it is reopened before CAMERA_OFF can strike.
@@ -15,6 +16,7 @@ export default function CandidateCameraCard({
   openCamera = openRealCamera,
 }) {
   const streamRef = useRef(null);
+  const aspect = useVideoAspect(videoRef);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,7 +140,13 @@ export default function CandidateCameraCard({
       autoPlay
       muted
       playsInline
-      className="h-[320px] w-full object-cover scale-x-[-1] rounded-2xl shadow-xl"
+      // The whole frame, never cropped: the screen recording only has what this
+      // tile shows, so a second person at the edge must stay in it. The tile
+      // takes the frame's own shape, so there are no bars; only a frame taller
+      // than 320px at this width (a portrait camera) gets bars at the sides.
+      style={{ aspectRatio: aspect }}
+      data-aspect={aspect}
+      className="block max-h-[320px] w-full rounded-2xl bg-slate-900 object-contain scale-x-[-1] shadow-xl"
     />
   );
 }

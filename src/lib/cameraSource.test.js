@@ -1,4 +1,10 @@
-import { isVirtualCamera, openRealCamera, VIRTUAL_ONLY } from "./cameraSource";
+import {
+  describeTrack,
+  isVirtualCamera,
+  openRealCamera,
+  VIRTUAL_ONLY,
+  widenView,
+} from "./cameraSource";
 
 const fakeStream = (label) => {
   const track = { label, stop: vi.fn() };
@@ -76,5 +82,65 @@ describe("openRealCamera", () => {
     });
     await expect(openRealCamera(media)).rejects.toMatchObject({ code: VIRTUAL_ONLY });
     expect(media.opened[1].track.stop).toHaveBeenCalled();
+  });
+});
+
+describe("widenView", () => {
+  const zoomable = ({ min = 1, current = 2, fails = false } = {}) => ({
+    getCapabilities: () => ({ zoom: { min, max: 4 } }),
+    getSettings: () => ({ zoom: current }),
+    applyConstraints: vi.fn(async () => {
+      if (fails) throw new Error("OverconstrainedError");
+    }),
+  });
+
+  it("zooms a zoomed-in camera all the way out", async () => {
+    const track = zoomable();
+    await expect(widenView(track)).resolves.toBe(true);
+    expect(track.applyConstraints).toHaveBeenCalledWith({ advanced: [{ zoom: 1 }] });
+  });
+
+  it("leaves a camera that is already at its widest", async () => {
+    const track = zoomable({ current: 1 });
+    await expect(widenView(track)).resolves.toBe(false);
+    expect(track.applyConstraints).not.toHaveBeenCalled();
+  });
+
+  it("leaves a camera that doesn't report zoom", async () => {
+    const track = {
+      getCapabilities: () => ({}),
+      getSettings: () => ({}),
+      applyConstraints: vi.fn(),
+    };
+    await expect(widenView(track)).resolves.toBe(false);
+    await expect(widenView({ label: "no capabilities at all" })).resolves.toBe(false);
+    await expect(widenView(undefined)).resolves.toBe(false);
+    expect(track.applyConstraints).not.toHaveBeenCalled();
+  });
+
+  it("carries on with the camera as it is when zooming out is refused", async () => {
+    await expect(widenView(zoomable({ fails: true }))).resolves.toBe(false);
+  });
+
+  it("still opens a camera whose zoom can't be changed", async () => {
+    const media = fakeMedia({ defaultLabel: "Integrated Camera" });
+    const stream = await openRealCamera(media);
+    expect(stream).toBe(media.opened[0]);
+  });
+});
+
+describe("describeTrack", () => {
+  it("reports what the camera delivers, working out the shape when it isn't given", () => {
+    const track = {
+      label: "Integrated Camera",
+      getSettings: () => ({ width: 640, height: 480, frameRate: 30 }),
+    };
+    expect(describeTrack(track)).toMatchObject({
+      label: "Integrated Camera",
+      width: 640,
+      height: 480,
+      aspectRatio: 640 / 480,
+      frameRate: 30,
+    });
   });
 });
