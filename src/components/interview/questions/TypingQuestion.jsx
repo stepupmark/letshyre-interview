@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Info } from "lucide-react";
+import { Keyboard } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import QuestionShell from "../QuestionShell";
 import { useTranslation } from "react-i18next";
@@ -63,13 +63,16 @@ export default function TypingQuestion({
       submitting={submitting}
       isLastQuestion={isLastQuestion}
     >
-      <p
+      <div
         id="typing-limit-notice"
-        className="mb-3 flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm text-slate-600"
+        className="mb-4 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-500 bg-blue-50 px-4 py-3"
       >
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" aria-hidden="true" />
-        <span>{t("typing.limitNotice", { max: MAX_WORDS })}</span>
-      </p>
+        <Keyboard className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
+        <div className="text-sm leading-6">
+          <p className="font-semibold text-blue-900">{t("typing.noticeTitle")}</p>
+          <p className="text-slate-700">{t("typing.limitNotice", { max: MAX_WORDS })}</p>
+        </div>
+      </div>
 
       <Textarea
         value={value}

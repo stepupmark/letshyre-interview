@@ -36,6 +36,7 @@ const renderTyping = () => {
 describe("TypingQuestion", () => {
   it("tells the candidate the limit and stops input past it", () => {
     const onSubmit = renderTyping();
+    expect(screen.getByText(/This is a typing question/)).toBeInTheDocument();
     expect(screen.getByText(/up to 200 words/)).toBeInTheDocument();
 
     const input = screen.getByRole("textbox");

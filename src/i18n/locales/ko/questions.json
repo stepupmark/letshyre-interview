@@ -4,6 +4,7 @@
     "provideAnswer": "계속하려면 답변을 입력해 주십시오.",
     "badge": "타이핑",
     "placeholder": "여기에 답변을 입력하세요...",
+    "noticeTitle": "타이핑 질문입니다. 아래 입력란에 답변을 입력하십시오.",
     "limitNotice": "간결하게 작성하십시오. 몇 문장으로, 최대 {{max}}단어까지 답변하십시오. 긴 문단은 필요하지 않습니다.",
     "wordCount": "{{count}} / {{max}}단어",
     "limitReached": "단어 수 제한에 도달했습니다"

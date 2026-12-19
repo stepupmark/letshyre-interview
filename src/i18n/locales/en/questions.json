@@ -7,6 +7,7 @@
     "provideAnswer": "Please provide an answer to proceed.",
     "badge": "Typing",
     "placeholder": "Type your answer here...",
+    "noticeTitle": "This is a typing question, so type your answer in the box below.",
     "limitNotice": "Keep it short. Answer in a few sentences, up to {{max}} words. Long paragraphs are not needed.",
     "wordCount": "{{count}} / {{max}} words",
     "limitReached": "Word limit reached"
