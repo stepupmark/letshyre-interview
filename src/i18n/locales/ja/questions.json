@@ -7,8 +7,9 @@
     "provideAnswer": "続行するには回答を入力してください。",
     "badge": "記述式",
     "placeholder": "ここに回答を入力してください...",
-    "characters": "{{count}} 文字",
-    "answerTip": "簡潔かつ明確に回答してください"
+    "limitNotice": "簡潔に回答してください。数文程度、最大 {{max}} 語までです。長い段落は必要ありません。",
+    "wordCount": "{{count}} / {{max}} 語",
+    "limitReached": "語数の上限に達しました"
   },
   "code": {
     "selectOption": "続行するには選択肢を選んでください。",

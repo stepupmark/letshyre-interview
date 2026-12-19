@@ -4,8 +4,9 @@
     "provideAnswer": "Geef een antwoord om verder te gaan.",
     "badge": "Typen",
     "placeholder": "Typ hier uw antwoord...",
-    "characters": "{{count}} tekens",
-    "answerTip": "Antwoord duidelijk en bondig"
+    "limitNotice": "Houd het kort. Antwoord in een paar zinnen, maximaal {{max}} woorden. Lange alinea's zijn niet nodig.",
+    "wordCount": "{{count}} / {{max}} woorden",
+    "limitReached": "Woordlimiet bereikt"
   },
   "code": {
     "selectOption": "Selecteer een optie om verder te gaan.",

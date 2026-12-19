@@ -4,8 +4,9 @@
     "provideAnswer": "Silakan berikan jawaban untuk melanjutkan.",
     "badge": "Mengetik",
     "placeholder": "Ketik jawaban Anda di sini...",
-    "characters": "{{count}} karakter",
-    "answerTip": "Jawab dengan jelas dan ringkas"
+    "limitNotice": "Singkat saja. Jawab dalam beberapa kalimat, maksimal {{max}} kata. Paragraf panjang tidak diperlukan.",
+    "wordCount": "{{count}} / {{max}} kata",
+    "limitReached": "Batas kata tercapai"
   },
   "code": {
     "selectOption": "Silakan pilih opsi untuk melanjutkan.",

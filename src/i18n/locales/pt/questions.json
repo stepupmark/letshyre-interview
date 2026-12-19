@@ -7,8 +7,9 @@
     "provideAnswer": "Forneça uma resposta para continuar.",
     "badge": "Digitação",
     "placeholder": "Digite sua resposta aqui...",
-    "characters": "{{count}} caracteres",
-    "answerTip": "Responda de forma clara e concisa"
+    "limitNotice": "Seja breve. Responda em poucas frases, até {{max}} palavras. Não são necessários parágrafos longos.",
+    "wordCount": "{{count}} / {{max}} palavras",
+    "limitReached": "Limite de palavras atingido"
   },
   "code": {
     "selectOption": "Selecione uma opção para continuar.",

@@ -7,8 +7,9 @@
     "provideAnswer": "يرجى تقديم إجابة للمتابعة.",
     "badge": "كتابة",
     "placeholder": "اكتب إجابتك هنا...",
-    "characters": "{{count}} حرفًا",
-    "answerTip": "أجب بوضوح وإيجاز"
+    "limitNotice": "اختصر. أجب في بضع جمل، بحد أقصى {{max}} كلمة. لا حاجة إلى فقرات طويلة.",
+    "wordCount": "{{count}} / {{max}} كلمة",
+    "limitReached": "تم بلوغ الحد الأقصى للكلمات"
   },
   "code": {
     "selectOption": "يرجى اختيار إجابة للمتابعة.",

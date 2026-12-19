@@ -4,8 +4,9 @@
     "provideAnswer": "Bitte geben Sie eine Antwort ein, um fortzufahren.",
     "badge": "Texteingabe",
     "placeholder": "Geben Sie hier Ihre Antwort ein...",
-    "characters": "{{count}} Zeichen",
-    "answerTip": "Antworten Sie klar und präzise"
+    "limitNotice": "Fassen Sie sich kurz. Antworten Sie in wenigen Sätzen, höchstens {{max}} Wörter. Lange Absätze sind nicht nötig.",
+    "wordCount": "{{count}} / {{max}} Wörter",
+    "limitReached": "Wortlimit erreicht"
   },
   "code": {
     "selectOption": "Bitte wählen Sie eine Option aus, um fortzufahren.",

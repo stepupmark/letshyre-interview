@@ -7,8 +7,9 @@
     "provideAnswer": "Proporciona una respuesta para continuar.",
     "badge": "Escritura",
     "placeholder": "Escribe aquí tu respuesta...",
-    "characters": "{{count}} caracteres",
-    "answerTip": "Responde de forma clara y concisa"
+    "limitNotice": "Sé breve. Responde en pocas frases, hasta {{max}} palabras. No hacen falta párrafos largos.",
+    "wordCount": "{{count}} / {{max}} palabras",
+    "limitReached": "Límite de palabras alcanzado"
   },
   "code": {
     "selectOption": "Selecciona una opción para continuar.",

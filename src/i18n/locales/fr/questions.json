@@ -7,8 +7,9 @@
     "provideAnswer": "Veuillez fournir une réponse pour continuer.",
     "badge": "Saisie",
     "placeholder": "Saisissez votre réponse ici...",
-    "characters": "{{count}} caractères",
-    "answerTip": "Répondez de façon claire et concise"
+    "limitNotice": "Soyez bref. Répondez en quelques phrases, {{max}} mots maximum. Les longs paragraphes ne sont pas nécessaires.",
+    "wordCount": "{{count}} / {{max}} mots",
+    "limitReached": "Limite de mots atteinte"
   },
   "code": {
     "selectOption": "Veuillez sélectionner une option pour continuer.",
