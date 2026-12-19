@@ -17,17 +17,17 @@ beforeAll(async () => {
 beforeEach(() => sessionStorage.clear());
 
 const draftKey = "answer_draft:i1:1";
+const atLimit = `${Array.from({ length: 200 }, (_, i) => `w${i}`).join(" ")} `;
 
-const renderTyping = (props = {}) => {
+const renderTyping = () => {
   const onSubmit = vi.fn();
   render(
     <TypingQuestion
-      question={{ text: "Tell me about yourself.", max_words: 3 }}
+      question={{ text: "Tell me about yourself." }}
       onSubmit={onSubmit}
       questionNumber={1}
       endTime={Date.now() + 60_000}
       draftKey={draftKey}
-      {...props}
     />,
   );
   return onSubmit;
@@ -36,25 +36,25 @@ const renderTyping = (props = {}) => {
 describe("TypingQuestion", () => {
   it("tells the candidate the limit and stops input past it", () => {
     const onSubmit = renderTyping();
-    expect(screen.getByText(/up to 3 words/)).toBeInTheDocument();
+    expect(screen.getByText(/up to 200 words/)).toBeInTheDocument();
 
     const input = screen.getByRole("textbox");
-    fireEvent.change(input, { target: { value: "I build APIs daily" } });
+    fireEvent.change(input, { target: { value: `${atLimit}extra` } });
 
-    expect(input).toHaveValue("I build APIs ");
-    expect(screen.getByText("3 / 3 words")).toBeInTheDocument();
+    expect(input).toHaveValue(atLimit);
+    expect(screen.getByText("200 / 200 words")).toBeInTheDocument();
     expect(screen.getByText("Word limit reached")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /next question/i }));
-    expect(onSubmit).toHaveBeenCalledWith({ answer_text: "I build APIs " });
+    expect(onSubmit).toHaveBeenCalledWith({ answer_text: atLimit });
   });
 
   it("trims a restored draft that is over the limit", () => {
-    sessionStorage.setItem(draftKey, "one two three four five");
+    sessionStorage.setItem(draftKey, `${atLimit}one two`);
     renderTyping();
 
-    expect(screen.getByRole("textbox")).toHaveValue("one two three ");
-    expect(sessionStorage.getItem(draftKey)).toBe("one two three ");
+    expect(screen.getByRole("textbox")).toHaveValue(atLimit);
+    expect(sessionStorage.getItem(draftKey)).toBe(atLimit);
   });
 
   it("waits for IME composition to finish before trimming", () => {
@@ -62,10 +62,10 @@ describe("TypingQuestion", () => {
     const input = screen.getByRole("textbox");
 
     fireEvent.compositionStart(input);
-    fireEvent.change(input, { target: { value: "one two three fo" } });
-    expect(input).toHaveValue("one two three fo");
+    fireEvent.change(input, { target: { value: `${atLimit}fo` } });
+    expect(input).toHaveValue(`${atLimit}fo`);
 
-    fireEvent.compositionEnd(input, { target: { value: "one two three four" } });
-    expect(input).toHaveValue("one two three ");
+    fireEvent.compositionEnd(input, { target: { value: `${atLimit}four` } });
+    expect(input).toHaveValue(atLimit);
   });
 });

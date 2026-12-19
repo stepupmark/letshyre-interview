@@ -4,7 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import QuestionShell from "../QuestionShell";
 import { useTranslation } from "react-i18next";
 import { useAnswerDraft } from "@/lib/answerDraft";
-import { MAX_CHARS, clampAnswer, countWords, limitFor } from "@/lib/answerLimit";
+import { MAX_CHARS, MAX_WORDS, clampAnswer, countWords } from "@/lib/answerLimit";
 import { cn } from "@/lib/utils";
 
 import { toast } from "sonner";
@@ -22,24 +22,23 @@ export default function TypingQuestion({
   const [value, setValue] = useAnswerDraft(draftKey);
   const composing = useRef(false);
   const locale = i18n.language;
-  const maxWords = limitFor(question);
   const words = countWords(value, locale);
-  const atLimit = words >= maxWords;
+  const atLimit = words >= MAX_WORDS;
 
   // A draft saved before the limit existed can be longer.
   useEffect(() => {
-    setValue((v) => clampAnswer(v, maxWords, locale));
-  }, [maxWords, locale, setValue]);
+    setValue((v) => clampAnswer(v, locale));
+  }, [locale, setValue]);
 
   const handleChange = (e) => {
     const next = e.target.value;
     // Clamping mid-composition would cut a half-typed IME word.
-    setValue(composing.current ? next : clampAnswer(next, maxWords, locale));
+    setValue(composing.current ? next : clampAnswer(next, locale));
   };
 
   const handleCompositionEnd = (e) => {
     composing.current = false;
-    setValue(clampAnswer(e.target.value, maxWords, locale));
+    setValue(clampAnswer(e.target.value, locale));
   };
 
   const handleNext = () => {
@@ -69,7 +68,7 @@ export default function TypingQuestion({
         className="mb-3 flex items-start gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm text-slate-600"
       >
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" aria-hidden="true" />
-        <span>{t("typing.limitNotice", { max: maxWords })}</span>
+        <span>{t("typing.limitNotice", { max: MAX_WORDS })}</span>
       </p>
 
       <Textarea
@@ -96,12 +95,12 @@ export default function TypingQuestion({
             "tabular-nums",
             atLimit
               ? "text-red-600"
-              : words >= maxWords * 0.9
+              : words >= MAX_WORDS * 0.9
                 ? "text-amber-600"
                 : "text-slate-500",
           )}
         >
-          {t("typing.wordCount", { count: words, max: maxWords })}
+          {t("typing.wordCount", { count: words, max: MAX_WORDS })}
         </span>
       </div>
     </QuestionShell>

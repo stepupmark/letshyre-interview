@@ -1,5 +1,5 @@
-export const DEFAULT_MAX_WORDS = 100;
-export const MAX_CHARS = 800;
+export const MAX_WORDS = 200;
+export const MAX_CHARS = 1600;
 
 const segmenters = new Map();
 
@@ -15,13 +15,8 @@ export function countWords(text, locale) {
   return text ? wordsOf(text, locale).length : 0;
 }
 
-export function clampAnswer(text, maxWords, locale) {
-  const extra = text ? wordsOf(text, locale)[maxWords] : undefined;
+export function clampAnswer(text, locale) {
+  const extra = text ? wordsOf(text, locale)[MAX_WORDS] : undefined;
   const cut = extra ? text.slice(0, extra.index) : text;
   return cut.length > MAX_CHARS ? cut.slice(0, MAX_CHARS) : cut;
-}
-
-export function limitFor(question) {
-  const n = Number(question?.max_words);
-  return Number.isInteger(n) && n > 0 ? n : DEFAULT_MAX_WORDS;
 }
