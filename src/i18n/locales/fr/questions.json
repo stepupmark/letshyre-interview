@@ -7,7 +7,7 @@
     "provideAnswer": "Veuillez fournir une réponse pour continuer.",
     "badge": "Saisie",
     "placeholder": "Saisissez votre réponse ici...",
-    "noticeTitle": "Ceci est une question à réponse écrite : saisissez votre réponse dans le champ ci-dessous.",
+    "noticeTitle": "Ceci est une question à réponse écrite : saisissez votre réponse ci-dessous.",
     "limitNotice": "Soyez bref. Répondez en quelques phrases, {{max}} mots maximum. Les longs paragraphes ne sont pas nécessaires.",
     "wordCount": "{{count}} / {{max}} mots",
     "limitReached": "Limite de mots atteinte"

@@ -4,7 +4,7 @@
     "provideAnswer": "Bitte geben Sie eine Antwort ein, um fortzufahren.",
     "badge": "Texteingabe",
     "placeholder": "Geben Sie hier Ihre Antwort ein...",
-    "noticeTitle": "Dies ist eine Texteingabe-Frage. Tippen Sie Ihre Antwort in das Feld unten.",
+    "noticeTitle": "Dies ist eine Texteingabe-Frage. Tippen Sie Ihre Antwort unten ein.",
     "limitNotice": "Fassen Sie sich kurz. Antworten Sie in wenigen Sätzen, höchstens {{max}} Wörter. Lange Absätze sind nicht nötig.",
     "wordCount": "{{count}} / {{max}} Wörter",
     "limitReached": "Wortlimit erreicht"

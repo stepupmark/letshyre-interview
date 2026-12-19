@@ -7,7 +7,7 @@
     "provideAnswer": "続行するには回答を入力してください。",
     "badge": "記述式",
     "placeholder": "ここに回答を入力してください...",
-    "noticeTitle": "これは記述式の質問です。下の欄に回答を入力してください。",
+    "noticeTitle": "これは記述式の質問です。下に回答を入力してください。",
     "limitNotice": "簡潔に回答してください。数文程度、最大 {{max}} 語までです。長い段落は必要ありません。",
     "wordCount": "{{count}} / {{max}} 語",
     "limitReached": "語数の上限に達しました"

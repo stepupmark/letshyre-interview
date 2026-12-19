@@ -4,7 +4,7 @@
     "provideAnswer": "Silakan berikan jawaban untuk melanjutkan.",
     "badge": "Mengetik",
     "placeholder": "Ketik jawaban Anda di sini...",
-    "noticeTitle": "Ini adalah pertanyaan ketik, jadi ketik jawaban Anda di kotak di bawah.",
+    "noticeTitle": "Ini adalah pertanyaan ketik, jadi ketik jawaban Anda di bawah.",
     "limitNotice": "Singkat saja. Jawab dalam beberapa kalimat, maksimal {{max}} kata. Paragraf panjang tidak diperlukan.",
     "wordCount": "{{count}} / {{max}} kata",
     "limitReached": "Batas kata tercapai"

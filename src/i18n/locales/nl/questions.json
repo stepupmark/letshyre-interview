@@ -4,7 +4,7 @@
     "provideAnswer": "Geef een antwoord om verder te gaan.",
     "badge": "Typen",
     "placeholder": "Typ hier uw antwoord...",
-    "noticeTitle": "Dit is een typvraag, dus typ uw antwoord in het vak hieronder.",
+    "noticeTitle": "Dit is een typvraag, dus typ uw antwoord hieronder.",
     "limitNotice": "Houd het kort. Antwoord in een paar zinnen, maximaal {{max}} woorden. Lange alinea's zijn niet nodig.",
     "wordCount": "{{count}} / {{max}} woorden",
     "limitReached": "Woordlimiet bereikt"

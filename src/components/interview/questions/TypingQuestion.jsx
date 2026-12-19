@@ -65,7 +65,7 @@ export default function TypingQuestion({
     >
       <div
         id="typing-limit-notice"
-        className="mb-4 flex items-start gap-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-500 bg-blue-50 px-4 py-3"
+        className="mb-4 flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3"
       >
         <Keyboard className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
         <div className="text-sm leading-6">

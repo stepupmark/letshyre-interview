@@ -7,7 +7,7 @@
     "provideAnswer": "Proporciona una respuesta para continuar.",
     "badge": "Escritura",
     "placeholder": "Escribe aquí tu respuesta...",
-    "noticeTitle": "Esta es una pregunta escrita, así que escribe tu respuesta en el cuadro de abajo.",
+    "noticeTitle": "Esta es una pregunta escrita, así que escribe tu respuesta abajo.",
     "limitNotice": "Sé breve. Responde en pocas frases, hasta {{max}} palabras. No hacen falta párrafos largos.",
     "wordCount": "{{count}} / {{max}} palabras",
     "limitReached": "Límite de palabras alcanzado"

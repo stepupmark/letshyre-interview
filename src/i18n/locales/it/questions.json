@@ -4,7 +4,7 @@
     "provideAnswer": "Fornire una risposta per procedere.",
     "badge": "Testo",
     "placeholder": "Digiti qui la sua risposta...",
-    "noticeTitle": "Questa è una domanda a risposta scritta: digiti la sua risposta nella casella qui sotto.",
+    "noticeTitle": "Questa è una domanda a risposta scritta: digiti la sua risposta qui sotto.",
     "limitNotice": "Sia breve. Risponda in poche frasi, al massimo {{max}} parole. Non servono paragrafi lunghi.",
     "wordCount": "{{count}} / {{max}} parole",
     "limitReached": "Limite di parole raggiunto"

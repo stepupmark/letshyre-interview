@@ -7,7 +7,7 @@
     "provideAnswer": "Forneça uma resposta para continuar.",
     "badge": "Digitação",
     "placeholder": "Digite sua resposta aqui...",
-    "noticeTitle": "Esta é uma pergunta de digitação, então digite sua resposta na caixa abaixo.",
+    "noticeTitle": "Esta é uma pergunta de digitação, então digite sua resposta abaixo.",
     "limitNotice": "Seja breve. Responda em poucas frases, até {{max}} palavras. Não são necessários parágrafos longos.",
     "wordCount": "{{count}} / {{max}} palavras",
     "limitReached": "Limite de palavras atingido"
