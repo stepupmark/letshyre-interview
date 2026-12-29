@@ -21,6 +21,7 @@ import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useVoiceEnrollment } from "@mutations/useVoiceEnrollment";
 import { useVoiceCompare } from "@mutations/useVoiceCompare";
 import { recordViolationEvent } from "@/lib/violationLog";
+import { discardAudio, keepAudio, persistChunk, registerRecorder } from "@/lib/audioDraft";
 
 const VOICE_MATCH_THRESHOLD = 0.6;
 const WARNING_CODES = new Set(["micSwitched"]);
@@ -121,9 +122,17 @@ export default function VoiceQuestion({
   endTime,
   submitting,
   isLastQuestion,
+  audioKey,
 }) {
   const { t } = useTranslation("questions");
-  const recorder = useAudioRecorder();
+  const recorder = useAudioRecorder({
+    onChunk: (chunk) => persistChunk(audioKey, chunk),
+    onDiscard: () => discardAudio(audioKey),
+  });
+  // Lets auto-submit end this take and send it.
+  const { finish, audioBlob } = recorder;
+  useEffect(() => registerRecorder(audioKey, finish), [audioKey, finish]);
+  useEffect(() => keepAudio(audioKey, audioBlob), [audioKey, audioBlob]);
   const isStarting = recorder.status === "starting";
   const isRecording = recorder.status === "recording";
   const isCapturing = isStarting || isRecording;

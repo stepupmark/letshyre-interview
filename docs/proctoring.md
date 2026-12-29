@@ -344,11 +344,11 @@ triggers submit once:
 1. The session is frozen straight away (status `expired`): the timer, the camera loop and
    the watches stop, and nothing queued can land any more.
 2. How it ended is logged with the full strike list.
-3. `auto_submit/force` is called with any draft answer and the `reason` (a backend that
+3. `auto_submit/force` is called with the unsent answer and the `reason` (a backend that
    doesn't read it yet ignores it). The backend can still mark the interview terminated.
    In the desktop app the page first calls `submitPending`, and `submitSettled` once it
    succeeds: the app sends its held copy only if the window closes, or the app restarts,
-   before that.
+   before that. See [the unsent answer](#the-unsent-answer).
 4. The termination notice explains why and holds for `VITE_AI_TERMINATION_NOTICE_SECONDS`
    while the submission runs underneath. The candidate can acknowledge it sooner, never
    later.
@@ -360,6 +360,24 @@ triggers submit once:
    `expired`, from `toEndReason`), and the app releases the lockdown. Recording stops when the
    scorecard or termination screen mounts (`stopProctoringOnce` in `lib/electronRecording.js`),
    so it includes the result screen.
+
+### The unsent answer
+
+| Question type    | Field        | Value                                                |
+| ---------------- | ------------ | ---------------------------------------------------- |
+| `AUDIO`, `VOICE` | `audio_file` | The recording as a data URL, as `answer/` gets it    |
+| Everything else  | `answer`     | The saved draft: typed text, code or selected option |
+
+A recording still running is stopped and sent. It is not decoded or checked for silence, and
+a take the candidate was told to record again is never sent. The audio is read for at most
+3 s and then the interview is submitted without it. If the backend answers 400, 413, 415 or
+422 to a submit with audio, it is sent once more without. Each audio question logs
+`AUTO_SUBMIT_TAKE` (what the recorder was doing) and `AUTO_SUBMIT_AUDIO` (`attached`,
+`missing` or `dropped`).
+
+The take's chunks are kept in IndexedDB ([`audioDraft`](../src/lib/audioDraft.js)) under the
+session and question number, so a reload doesn't lose it. They are deleted after a
+successful answer or submission, on re-record and when a new interview starts.
 
 ## Proctoring log
 

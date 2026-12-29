@@ -1,6 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { subscribeToViolationLog } from "@/lib/violationLog";
 import {
+  AUDIO_BITS_PER_SECOND,
+  CHUNK_MS,
+  FINISH_TIMEOUT_MS,
   MUTE_GRACE_MS,
   SILENCE_PEAK,
   WARMUP_MS,
@@ -18,6 +21,7 @@ class FakeRecorder {
 
   constructor(stream, options) {
     this.mimeType = options?.mimeType ?? "";
+    this.options = options;
     this.state = "inactive";
     this.start = vi.fn(() => {
       this.state = "recording";
@@ -449,5 +453,200 @@ describe("useAudioRecorder input safety", () => {
 
     act(() => track.emit("unmute"));
     expect(result.current.inputMuted).toBe(false);
+  });
+});
+
+describe("useAudioRecorder finish (auto-submit)", () => {
+  const onChunk = vi.fn();
+  const onDiscard = vi.fn();
+  const mount = () => renderHook(() => useAudioRecorder({ onChunk, onDiscard }));
+  const takeStates = () => voiceLog("AUTO_SUBMIT_TAKE").map((e) => e.state);
+
+  async function finishTake(result) {
+    let take;
+    await act(async () => {
+      take = result.current.finish();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return take;
+  }
+
+  beforeEach(() => {
+    onChunk.mockClear();
+    onDiscard.mockClear();
+  });
+
+  it("records in chunks at a speech bitrate", async () => {
+    const { result } = mount();
+    await start(result);
+
+    expect(FakeRecorder.last.start).toHaveBeenCalledWith(CHUNK_MS);
+    expect(FakeRecorder.last.options.audioBitsPerSecond).toBe(AUDIO_BITS_PER_SECOND);
+  });
+
+  it("hands each chunk over as it arrives", async () => {
+    const { result } = mount();
+    await start(result);
+    const chunk = new Blob([new Uint8Array(10)]);
+
+    FakeRecorder.last.ondataavailable({ data: chunk });
+    FakeRecorder.last.ondataavailable({ data: new Blob([]) });
+
+    expect(onChunk.mock.calls).toEqual([[chunk]]);
+  });
+
+  it("has nothing to give before any recording", async () => {
+    const { result } = mount();
+
+    await expect(finishTake(result)).resolves.toBeNull();
+    expect(takeStates()).toEqual(["none"]);
+  });
+
+  it("stops a warming-up mic so no recording starts afterwards", async () => {
+    const { result } = mount();
+    let take;
+    await act(async () => {
+      const pending = result.current.startRecording();
+      await vi.advanceTimersByTimeAsync(0);
+      take = result.current.finish();
+      await vi.advanceTimersByTimeAsync(WARMUP_MS);
+      await pending;
+    });
+
+    await expect(take).resolves.toBeNull();
+    expect(FakeRecorder.last.start).not.toHaveBeenCalled();
+    expect(track.stop).toHaveBeenCalled();
+    expect(result.current.status).toBe("idle");
+  });
+
+  it("releases a mic whose permission arrives after finish", async () => {
+    let grant;
+    const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    navigator.mediaDevices.getUserMedia.mockReturnValueOnce(
+      new Promise((resolve) => {
+        grant = resolve;
+      }),
+    );
+    const { result } = mount();
+    let pending;
+    await act(async () => {
+      pending = result.current.startRecording();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await finishTake(result);
+    await act(async () => {
+      grant(stream);
+      await vi.advanceTimersByTimeAsync(WARMUP_MS);
+      await pending;
+    });
+
+    expect(track.stop).toHaveBeenCalled();
+    expect(result.current.status).toBe("idle");
+  });
+
+  it("ends a running take, even when the question closes straight after", async () => {
+    const { result, unmount } = mount();
+    await start(result);
+
+    let take;
+    act(() => {
+      take = result.current.finish();
+    });
+    unmount();
+
+    expect(FakeRecorder.last.state).toBe("inactive");
+    expect((await take).size).toBe(FakeRecorder.bytes);
+    expect(takeStates()).toEqual(["recording"]);
+  });
+
+  it("gives the take waiting for review", async () => {
+    const { result } = mount();
+    await record(result);
+
+    await expect(finishTake(result)).resolves.toMatchObject({ size: FakeRecorder.bytes });
+    expect(takeStates()).toEqual(["finished"]);
+  });
+
+  it("sends a silent take without judging it", async () => {
+    recordedPeak = 0;
+    const { result } = mount();
+    await start(result);
+    onDiscard.mockClear();
+
+    const take = await finishTake(result);
+
+    expect(take.size).toBe(FakeRecorder.bytes);
+    expect(result.current.error).toBeNull();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
+  it("claims a take that is still being decoded", async () => {
+    recordedPeak = 0;
+    const { result } = mount();
+    await start(result);
+    onDiscard.mockClear();
+
+    let take;
+    await act(async () => {
+      result.current.stopRecording();
+      take = result.current.finish();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect((await take).size).toBe(FakeRecorder.bytes);
+    expect(result.current.error).toBeNull();
+    expect(onDiscard).not.toHaveBeenCalled();
+  });
+
+  it("gives nothing for a take the candidate was told to record again", async () => {
+    recordedPeak = SILENCE_PEAK / 2;
+    const { result } = mount();
+    await record(result);
+
+    await expect(finishTake(result)).resolves.toBeNull();
+    expect(onDiscard).toHaveBeenCalled();
+    expect(takeStates()).toEqual(["rejected"]);
+  });
+
+  it("gives nothing when the mic was unplugged mid-take", async () => {
+    const { result } = mount();
+    await start(result);
+    onDiscard.mockClear();
+    await act(async () => {
+      track.emit("ended");
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    await expect(finishTake(result)).resolves.toBeNull();
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the chunks it has when the recorder never reports stopping", async () => {
+    const { result } = mount();
+    await start(result);
+    const recorder = FakeRecorder.last;
+    recorder.ondataavailable({ data: new Blob([new Uint8Array(2_000)]) });
+    recorder.stop = () => {
+      recorder.state = "inactive";
+    };
+
+    let take;
+    await act(async () => {
+      take = result.current.finish();
+      await vi.advanceTimersByTimeAsync(FINISH_TIMEOUT_MS);
+    });
+
+    expect((await take).size).toBe(2_000);
+  });
+
+  it("forgets the old take on re-record", async () => {
+    const { result } = mount();
+    await record(result);
+    onDiscard.mockClear();
+
+    act(() => result.current.retake());
+
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    await expect(finishTake(result)).resolves.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearAudioDrafts } from "@/lib/audioDraft";
 
 const PREFIX = "answer_draft:";
 
@@ -25,6 +26,7 @@ export function writeDraft(key, value) {
 }
 
 export function clearDrafts() {
+  clearAudioDrafts();
   try {
     Object.keys(sessionStorage)
       .filter((key) => key.startsWith(PREFIX))

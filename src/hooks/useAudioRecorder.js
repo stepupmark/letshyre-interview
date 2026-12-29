@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { logger } from "@/lib/logger";
 import { recordViolationEvent } from "@/lib/violationLog";
+import { MIN_AUDIO_BYTES } from "@/lib/audioDraft";
 import { whilePermissionPrompt } from "@/hooks/proctoring/useViolationMonitor";
 
 const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/wav"];
@@ -8,7 +9,11 @@ const MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opu
 export const WARMUP_MS = 300;
 const LEVEL_INTERVAL_MS = 100;
 export const SILENCE_PEAK = 0.02;
-const MIN_BYTES = 1_000;
+// Chunked, so a take cut off or lost to a reload still has its audio.
+export const CHUNK_MS = 1_000;
+export const FINISH_TIMEOUT_MS = 2_000;
+// Plenty for speech, and keeps a whole interview's audio to a few megabytes.
+export const AUDIO_BITS_PER_SECOND = 32_000;
 // Drivers emit brief mute blips, so only a sustained mute is worth telling the candidate.
 export const MUTE_GRACE_MS = 2_000;
 const DEVICE_KEY = "voice_input_device";
@@ -38,6 +43,9 @@ function storeDevice(id) {
 }
 
 const logVoice = (event) => recordViolationEvent({ source: "voice", outcome: "logged", ...event });
+
+const toBlob = (chunks, type) => new Blob(chunks, type ? { type } : undefined);
+const bigEnough = (blob) => (blob.size >= MIN_AUDIO_BYTES ? blob : null);
 
 // Some browsers record formats they can't play back, so prefer one that does both.
 function bestMimeType() {
@@ -134,7 +142,11 @@ function createBufferPlayer(buffer, onEnded) {
   };
 }
 
-export function useAudioRecorder() {
+/**
+ * `onChunk` gets the current take's audio as it arrives; `onDiscard` says that
+ * whatever it got so far is no longer the answer.
+ */
+export function useAudioRecorder({ onChunk, onDiscard } = {}) {
   const [status, setStatus] = useState("idle"); // idle | starting | recording | reviewing
   const [audioURL, setAudioURL] = useState(null);
   const [audioBlob, setAudioBlob] = useState(null);
@@ -158,6 +170,11 @@ export function useAudioRecorder() {
   const playerUrlRef = useRef(null);
   const devicesRef = useRef([]);
   const deviceIdRef = useRef(deviceId);
+  const captureRef = useRef(null);
+  const listenersRef = useRef({});
+  useEffect(() => {
+    listenersRef.current = { onChunk, onDiscard };
+  });
 
   const fail = useCallback((code) => setError({ code, at: Date.now() }), []);
 
@@ -238,6 +255,8 @@ export function useAudioRecorder() {
     if (streamRef.current) return;
 
     const take = ++takeRef.current;
+    captureRef.current = null;
+    listenersRef.current.onDiscard?.();
     stopPlayback();
     releaseRecording();
     setAudioURL(null);
@@ -259,13 +278,13 @@ export function useAudioRecorder() {
       });
     } catch (err) {
       logger.warn("[Recorder] microphone unavailable:", err?.name, err?.message);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || take !== takeRef.current) return;
       fail("micUnavailable");
       setStatus("idle");
       return;
     }
 
-    if (!mountedRef.current) {
+    if (!mountedRef.current || take !== takeRef.current) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -325,32 +344,50 @@ export function useAudioRecorder() {
     }
 
     const mimeType = bestMimeType();
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+    const recorder = new MediaRecorder(stream, {
+      audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+      ...(mimeType ? { mimeType } : {}),
+    });
     const chunks = [];
     let startedAt = 0;
 
+    let settle;
+    const capture = {
+      // Taken by finish(): the take is no longer the candidate's to review.
+      claimed: false,
+      rejected: false,
+      done: new Promise((resolve) => {
+        settle = resolve;
+      }),
+      partial: () => bigEnough(toBlob(chunks, recorder.mimeType || mimeType)),
+    };
+
     recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
+      if (e.data.size === 0) return;
+      chunks.push(e.data);
+      listenersRef.current.onChunk?.(e.data);
     };
 
     recorder.onstop = async () => {
       releaseInput();
       recorderRef.current = null;
       const isCurrent = () => mountedRef.current && take === takeRef.current;
+      const type = recorder.mimeType || mimeType;
+      const blob = toBlob(chunks, type);
+      // Ahead of the decode and the mounted check: auto-submit may have unmounted us.
+      settle(dropped ? null : bigEnough(blob));
 
       if (dropped) {
+        if (take === takeRef.current) listenersRef.current.onDiscard?.();
         if (!isCurrent()) return;
         fail("micDisconnected");
         setStatus("idle");
         return;
       }
 
-      const type = recorder.mimeType || mimeType;
-      const blob = new Blob(chunks, type ? { type } : undefined);
-
       let buffer = null;
       let decodeError = null;
-      if (blob.size >= MIN_BYTES) {
+      if (blob.size >= MIN_AUDIO_BYTES) {
         try {
           buffer = await decodeRecording(blob);
         } catch (err) {
@@ -368,15 +405,19 @@ export function useAudioRecorder() {
         decodeError: decodeError?.name,
       });
 
-      if (!isCurrent()) return;
-      if (decodeError) {
-        fail("unplayable");
+      if (!isCurrent() || capture.claimed) return;
+      const reject = (code) => {
+        capture.rejected = true;
+        listenersRef.current.onDiscard?.();
+        fail(code);
         setStatus("idle");
+      };
+      if (decodeError) {
+        reject("unplayable");
         return;
       }
-      if (blob.size < MIN_BYTES || (peak !== null && peak < SILENCE_PEAK)) {
-        fail("noSound");
-        setStatus("idle");
+      if (blob.size < MIN_AUDIO_BYTES || (peak !== null && peak < SILENCE_PEAK)) {
+        reject("noSound");
         return;
       }
 
@@ -397,8 +438,9 @@ export function useAudioRecorder() {
     if (!mountedRef.current || streamRef.current !== stream) return;
 
     recorderRef.current = recorder;
+    captureRef.current = capture;
     startedAt = Date.now();
-    recorder.start();
+    recorder.start(CHUNK_MS);
     setStatus("recording");
   }, [fail, refreshDevices, releaseInput, releaseRecording, stopPlayback]);
 
@@ -414,8 +456,48 @@ export function useAudioRecorder() {
     }
   }, [releaseInput]);
 
+  /**
+   * Ends the take for auto-submit: stops the mic at once and resolves with the
+   * audio, or null when there is none. Not decoded or checked for silence.
+   */
+  const finish = useCallback(() => {
+    const capture = captureRef.current;
+    const recorder = recorderRef.current;
+    const recording = Boolean(recorder && recorder.state !== "inactive");
+    const state = recording
+      ? "recording"
+      : !capture
+        ? "none"
+        : capture.rejected
+          ? "rejected"
+          : "finished";
+    logVoice({ type: "AUTO_SUBMIT_TAKE", state });
+
+    if (!capture) {
+      // Still warming up or waiting on permission: no take may start after this.
+      takeRef.current++;
+      releaseInput();
+      setStatus("idle");
+      return Promise.resolve(null);
+    }
+
+    capture.claimed = true;
+    if (recording) recorder.stop();
+    if (capture.rejected) return Promise.resolve(null);
+
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(capture.partial()), FINISH_TIMEOUT_MS);
+      capture.done.then((blob) => {
+        clearTimeout(timer);
+        resolve(blob);
+      });
+    });
+  }, [releaseInput]);
+
   const retake = useCallback(() => {
     takeRef.current++;
+    captureRef.current = null;
+    listenersRef.current.onDiscard?.();
     stopPlayback();
     releaseRecording();
     setAudioURL(null);
@@ -502,6 +584,7 @@ export function useAudioRecorder() {
     startRecording,
     stopRecording,
     retake,
+    finish,
     togglePlayback,
   };
 }

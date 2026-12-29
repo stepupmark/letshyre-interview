@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useAutoSubmitFlow } from "./useAutoSubmitFlow";
+import { AUDIO_WAIT_MS, useAutoSubmitFlow } from "./useAutoSubmitFlow";
+import { clearAudioDrafts, keepAudio, registerRecorder } from "@/lib/audioDraft";
 import { TERMINATION_REASONS } from "@/lib/terminationReasons";
 import { MAX_INTERNET_DISCONNECTS, SESSION_STATUS } from "@/config/interview";
 import { resetViolationSummary, subscribeToViolationLog } from "@/lib/violationLog";
@@ -373,5 +374,172 @@ describe("useAutoSubmitFlow desktop app hand-off", () => {
     delete window.electronAPI;
     const { result } = setup({ session: activeSession(), timeLeft: 0 });
     await waitFor(() => expect(result.current.autoSubmitSuccess).toBe(true));
+  });
+});
+
+describe("useAutoSubmitFlow audio questions", () => {
+  const audio = () => new Blob([new Uint8Array(3_000)], { type: "audio/webm;codecs=opus" });
+  const AUDIO_PREFIX = "data:audio/webm;codecs=opus;base64,";
+
+  let submitPending;
+  let events;
+  let unsubscribe;
+  let cleanups;
+
+  const audioSession = (overrides = {}) =>
+    activeSession({ current_index: 2, question: { type: "AUDIO" }, ...overrides });
+
+  const record = (finish) => cleanups.push(registerRecorder("s1:2", finish));
+
+  const sent = () => mutateAsync.mock.calls[0][0];
+  const audioEvents = () =>
+    events.filter((e) => e.type === "AUTO_SUBMIT_AUDIO").map((e) => e.outcome);
+  const succeed = (result) => waitFor(() => expect(result.current.autoSubmitSuccess).toBe(true));
+  const refuse = (status) =>
+    Object.assign(new Error("refused"), { response: { status, data: {} } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mutateAsync.mockResolvedValue(SUCCESS_RESPONSE);
+    submitPending = vi.fn();
+    window.electronAPI = { submitPending, submitSettled: vi.fn() };
+    events = [];
+    unsubscribe = subscribeToViolationLog((event) => events.push(event));
+    cleanups = [];
+    sessionStorage.setItem("answer_draft:i1:2", "left over");
+  });
+
+  afterEach(() => {
+    cleanups.forEach((cleanup) => cleanup());
+    unsubscribe();
+    clearAudioDrafts();
+    delete window.electronAPI;
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it.each(["AUDIO", "VOICE"])("sends a %s recording as audio_file, not answer", async (type) => {
+    keepAudio("s1:2", audio());
+    const { result } = setup({ session: audioSession({ question: { type } }), timeLeft: 0 });
+    await succeed(result);
+
+    expect(sent().audio_file.startsWith(AUDIO_PREFIX)).toBe(true);
+    expect(sent()).not.toHaveProperty("answer");
+    expect(audioEvents()).toEqual(["attached"]);
+  });
+
+  it("ends a recording still running, before the screen changes", async () => {
+    const finish = vi.fn(() => Promise.resolve(audio()));
+    record(finish);
+    const { result, setSession } = setup({ session: audioSession(), timeLeft: 0 });
+    await succeed(result);
+
+    expect(finish.mock.invocationCallOrder[0]).toBeLessThan(setSession.mock.invocationCallOrder[0]);
+    expect(sent().audio_file.startsWith(AUDIO_PREFIX)).toBe(true);
+  });
+
+  it("hands the app the submit at once, then again with the audio", async () => {
+    keepAudio("s1:2", audio());
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await succeed(result);
+
+    const [[first], [second]] = submitPending.mock.calls;
+    expect(submitPending).toHaveBeenCalledTimes(2);
+    expect(first).toMatchObject({ sessionId: "s1", questionNumber: 2 });
+    expect(first).not.toHaveProperty("audioFile");
+    expect(first).not.toHaveProperty("answer");
+    expect(second).toEqual({ ...first, audioFile: sent().audio_file });
+  });
+
+  it("sends neither field when nothing was recorded", async () => {
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await succeed(result);
+
+    expect(sent()).not.toHaveProperty("audio_file");
+    expect(sent()).not.toHaveProperty("answer");
+    expect(submitPending).toHaveBeenCalledTimes(1);
+    expect(audioEvents()).toEqual(["missing"]);
+  });
+
+  it("keeps sending a typed answer for other questions", async () => {
+    keepAudio("s1:2", audio());
+    const finish = vi.fn();
+    record(finish);
+    const { result } = setup({
+      session: audioSession({ question: { type: "TYPING" } }),
+      timeLeft: 0,
+    });
+    await succeed(result);
+
+    expect(sent().answer).toBe("left over");
+    expect(sent()).not.toHaveProperty("audio_file");
+    expect(submitPending.mock.calls[0][0]).not.toHaveProperty("questionNumber");
+    expect(finish).not.toHaveBeenCalled();
+  });
+
+  it("submits without audio when the recording can't be read", async () => {
+    record(() => Promise.resolve({ size: 3_000 }));
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await succeed(result);
+
+    expect(sent()).not.toHaveProperty("audio_file");
+    expect(audioEvents()).toEqual(["missing"]);
+  });
+
+  it("does not wait long for the recording", async () => {
+    vi.useFakeTimers();
+    record(() => new Promise(() => {}));
+    setup({ session: audioSession(), timeLeft: 0 });
+
+    await vi.advanceTimersByTimeAsync(AUDIO_WAIT_MS - 100);
+    expect(mutateAsync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+    expect(sent()).not.toHaveProperty("audio_file");
+  });
+
+  it("sends the same audio on a retry after being offline", async () => {
+    const finish = vi.fn(() => Promise.resolve(audio()));
+    record(finish);
+    mutateAsync.mockRejectedValueOnce(new Error("Network Error"));
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await waitFor(() => expect(result.current.autoSubmitError).toBe("Network Error"));
+
+    window.dispatchEvent(new Event("online"));
+    await succeed(result);
+
+    expect(mutateAsync.mock.calls[1][0].audio_file).toBe(sent().audio_file);
+    expect(finish).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([400, 413, 415, 422])("submits without the audio after a %s", async (status) => {
+    keepAudio("s1:2", audio());
+    mutateAsync.mockRejectedValueOnce(refuse(status));
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await succeed(result);
+
+    expect(mutateAsync).toHaveBeenCalledTimes(2);
+    expect(mutateAsync.mock.calls[1][0]).not.toHaveProperty("audio_file");
+    expect(audioEvents()).toEqual(["attached", "dropped"]);
+  });
+
+  it("keeps the audio through a server error", async () => {
+    keepAudio("s1:2", audio());
+    mutateAsync.mockRejectedValueOnce(refuse(503));
+    const { result } = setup({ session: audioSession(), timeLeft: 0 });
+    await waitFor(() => expect(result.current.autoSubmitError).toBe("refused"));
+
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends one request when several triggers fire together", async () => {
+    keepAudio("s1:2", audio());
+    const { result } = setup({
+      session: audioSession({ violations: VIOLATIONS_ALLOWED }),
+      timeLeft: 0,
+    });
+    await succeed(result);
+
+    expect(mutateAsync).toHaveBeenCalledTimes(1);
   });
 });

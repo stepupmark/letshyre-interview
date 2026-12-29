@@ -47,6 +47,7 @@ To change X, open Y. Paths are under `src/` unless they start with a dot or a re
 | Rules card and camera check before start       | `components/interview/PreStart.jsx`, `hooks/interview/usePreStart.js`, `lib/cameraCheck.js`              |
 | The limits the rules quote, and the app's copy | `config/interviewRules.js` (published as `/interview-rules.json` by `vite.config.js`), `lib/rulesAck.js` |
 | Every ending (auto-submit, termination)        | `hooks/interview/useAutoSubmitFlow.js`, reasons in `lib/terminationReasons.js`                           |
+| The recording auto-submit sends                | `lib/audioDraft.js`, `lib/audioChunkStore.js`, `finish()` in `hooks/useAudioRecorder.js`                 |
 | Termination notice and its timing              | `components/interview/TerminationNotice.jsx`, `hooks/interview/useTerminationNotice.js`                  |
 | The help panel                                 | `components/interview/GetHelp.jsx`, `hooks/interview/useSupportInfo.js`                                  |
 | What gets written to the proctoring log        | `lib/violationLog.js`, batch sending in `useProctoringSystem.js`                                         |

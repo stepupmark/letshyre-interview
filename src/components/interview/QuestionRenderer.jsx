@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import { isAudioQuestion } from "@/lib/questionType";
 
 // Lazy-loaded so each question type ships in its own chunk and only the type
 // actually rendered is downloaded. The first question of a type can arrive
@@ -35,12 +36,10 @@ function QuestionLoader() {
 // component (rather than assigning the picked component to a local variable
 // during render) so React can statically see which components exist.
 function QuestionBody({ type, ...props }) {
+  if (isAudioQuestion({ type })) return <VoiceQuestion {...props} />;
   switch (type) {
     case "MCQ":
       return <McqQuestion {...props} />;
-    case "VOICE":
-    case "AUDIO":
-      return <VoiceQuestion {...props} />;
     case "CODE":
     case "CODING":
     case "PSEUDO_CODE":
@@ -85,6 +84,7 @@ function QuestionRenderer({
   submitting,
   isLastQuestion,
   draftKey,
+  audioKey,
 }) {
   const [pending, setPending] = useState(null);
 
@@ -117,6 +117,7 @@ function QuestionRenderer({
         submitting={submitting}
         isLastQuestion={isLastQuestion}
         draftKey={draftKey}
+        audioKey={audioKey}
       />
       <FinalSubmitDialog
         open={pending !== null}

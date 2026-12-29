@@ -4,8 +4,36 @@ import { MAX_INTERNET_DISCONNECTS, SESSION_STATUS } from "@/config/interview";
 import { TERMINATION_REASONS, toEndReason } from "@/lib/terminationReasons";
 import { logger } from "@/lib/logger";
 import { clearDrafts, draftKeyFor, readDraft } from "@/lib/answerDraft";
-import { recordInterviewEnded } from "@/lib/violationLog";
+import { audioKeyFor, blobToDataUrl, takeAudio } from "@/lib/audioDraft";
+import { isAudioQuestion } from "@/lib/questionType";
+import { recordInterviewEnded, recordViolationEvent } from "@/lib/violationLog";
 import { readStrikes } from "@hooks/proctoring/useViolationMonitor";
+
+export const AUDIO_WAIT_MS = 3_000;
+// Statuses that can mean the audio itself was the problem.
+const AUDIO_REFUSALS = [400, 413, 415, 422];
+
+const logAudio = (outcome, extra) =>
+  recordViolationEvent({ source: "voice", type: "AUTO_SUBMIT_AUDIO", outcome, ...extra });
+
+// Never rejects and never waits long: no submission is held up for its audio.
+async function readAudio(recording) {
+  let timer;
+  const gaveUp = new Promise((resolve) => {
+    timer = setTimeout(resolve, AUDIO_WAIT_MS, null);
+  });
+  const read = recording.then(
+    async (blob) => blob && { dataUrl: await blobToDataUrl(blob), bytes: blob.size },
+  );
+  try {
+    return await Promise.race([read, gaveUp]);
+  } catch (error) {
+    logger.warn("[AutoSubmit] could not read the recording:", error?.message);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Owns the auto-submit flow: the async submit-and-freeze-session action plus
@@ -30,6 +58,20 @@ export function useAutoSubmitFlow({ session, setSession, timeLeft, violationsAll
   // How the interview stopped is recorded once, whatever retries follow.
   const endRecordedRef = useRef(false);
 
+  // Better the interview submitted without the recording than not at all.
+  const send = async (requestData) => {
+    try {
+      return await autoSubmitMutation.mutateAsync(requestData);
+    } catch (error) {
+      const status = error?.response?.status;
+      if (!requestData.audio_file || !AUDIO_REFUSALS.includes(status)) throw error;
+      logAudio("dropped", { status });
+      const withoutAudio = { ...requestData };
+      delete withoutAudio.audio_file;
+      return autoSubmitMutation.mutateAsync(withoutAudio);
+    }
+  };
+
   /**
    * Auto-submit interview session when trigger conditions are met
    */
@@ -44,6 +86,10 @@ export function useAutoSubmitFlow({ session, setSession, timeLeft, violationsAll
     submitInFlightRef.current = true;
 
     try {
+      const isAudio = isAudioQuestion(session.question ?? session.next_question);
+      // Before any state change: the next render unmounts the question and its recorder.
+      const recording = isAudio ? takeAudio(audioKeyFor(session)) : null;
+
       setAutoSubmitting(true);
       setAutoSubmitError(null);
       setAutoSubmitSuccess(false);
@@ -79,21 +125,35 @@ export function useAutoSubmitFlow({ session, setSession, timeLeft, violationsAll
         session_id: session.session_id,
         reason: reason || "automated",
       };
-      const draft = readDraft(draftKeyFor(session));
+      const draft = isAudio ? "" : readDraft(draftKeyFor(session));
       if (draft.trim()) requestData.answer = draft;
 
       // The desktop app keeps a copy and sends it only if this page dies first.
-      window.electronAPI?.submitPending?.(
-        {
-          interviewId: String(session.interview_id),
-          sessionId: String(session.session_id),
-          reason: requestData.reason,
-          ...(requestData.answer ? { answer: requestData.answer } : {}),
-        },
-        sessionStorage.getItem("ac") ?? undefined,
-      );
+      const handOver = () =>
+        window.electronAPI?.submitPending?.(
+          {
+            interviewId: String(session.interview_id),
+            sessionId: String(session.session_id),
+            reason: requestData.reason,
+            ...(requestData.answer ? { answer: requestData.answer } : {}),
+            ...(isAudio ? { questionNumber: session.current_index || 1 } : {}),
+            ...(requestData.audio_file ? { audioFile: requestData.audio_file } : {}),
+          },
+          sessionStorage.getItem("ac") ?? undefined,
+        );
+      // At once, since the window can close while the recording is still being read.
+      handOver();
 
-      const response = await autoSubmitMutation.mutateAsync(requestData);
+      if (recording) {
+        const audio = await readAudio(recording);
+        logAudio(audio ? "attached" : "missing", { bytes: audio?.bytes ?? 0 });
+        if (audio) {
+          requestData.audio_file = audio.dataUrl;
+          handOver();
+        }
+      }
+
+      const response = await send(requestData);
 
       if (!response?.success || !response?.data) {
         throw new Error("Invalid auto submit response");

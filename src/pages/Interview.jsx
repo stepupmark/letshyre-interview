@@ -38,6 +38,7 @@ import { dataUrlToFile } from "@/lib/videoCapture";
 import { logger } from "@/lib/logger";
 import { TERMINATION_REASONS } from "@/lib/terminationReasons";
 import { draftKeyFor } from "@/lib/answerDraft";
+import { audioKeyFor } from "@/lib/audioDraft";
 import { recordViolationEvent } from "@/lib/violationLog";
 import { LOCAL_FACE_WATCH, LOCAL_OBJECT_WATCH } from "@/config/interview";
 
@@ -440,6 +441,7 @@ export function Interview() {
                     submitting={submitting}
                     isLastQuestion={session.current_index === session.total_questions}
                     draftKey={draftKeyFor(session)}
+                    audioKey={audioKeyFor(session)}
                   />
                 </ErrorBoundary>
               </div>

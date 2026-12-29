@@ -17,6 +17,7 @@ import { setCorrelationSession } from "@/lib/correlation";
 import { recordInterviewEnded, recordViolationEvent } from "@/lib/violationLog";
 import { readStrikes } from "@hooks/proctoring/useViolationMonitor";
 import { clearDrafts, draftKeyFor, writeDraft } from "@/lib/answerDraft";
+import { audioKeyFor, blobToDataUrl, discardAudio } from "@/lib/audioDraft";
 import { END_REASONS } from "@/lib/terminationReasons";
 import { classifyStartFailure, isRetryableStartFailure } from "@/lib/startFailure";
 
@@ -452,14 +453,7 @@ export function useInterviewSession({ holdStart = false } = {}) {
         };
 
         if (payload.audio_blob) {
-          // Convert blob to base64 data-URL
-          const base64Audio = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.onerror = reject;
-            reader.readAsDataURL(payload.audio_blob);
-          });
-          requestData.audio_file = base64Audio;
+          requestData.audio_file = await blobToDataUrl(payload.audio_blob);
         }
 
         const answer = payload.answer_text ?? payload.code_answer ?? payload.selected_option;
@@ -494,6 +488,7 @@ export function useInterviewSession({ holdStart = false } = {}) {
           clearDrafts();
         } else {
           writeDraft(draftKeyFor(session), "");
+          discardAudio(audioKeyFor(session));
         }
 
         setSession((prev) => {
